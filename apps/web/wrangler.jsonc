@@ -1,6 +1,6 @@
 /**
  * INKFRAME — Cloudflare Workers (Free plan) configuration.
- * Replace every <PLACEHOLDER> before `pnpm deploy:cf`. See README.md.
+ * Trial deployment IDs (account transf). Forks: replace D1/KV IDs and SITE_URL. See README.md.
  * Only D1 + KV are required. R2 / Durable Objects / Queues are NOT used.
  */
 {
@@ -19,29 +19,30 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "inkframe",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "inkframe-db",
+      "database_id": "2966ee58-ecfc-455f-81a2-9fd9d8d78142",
       "migrations_dir": "../../migrations"
     },
     {
       "binding": "NEXT_TAG_CACHE_D1",
-      "database_name": "inkframe",
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_name": "inkframe-db",
+      "database_id": "2966ee58-ecfc-455f-81a2-9fd9d8d78142"
     }
   ],
 
   // One KV namespace: OpenNext incremental (ISR) cache.
   // RATE_LIMIT_KV is optional; rate limits default to D1 because KV Free allows only 1,000 writes/day.
   "kv_namespaces": [
-    { "binding": "NEXT_INC_CACHE_KV", "id": "<KV_NAMESPACE_ID>" }
+    { "binding": "NEXT_INC_CACHE_KV", "id": "34827bb7c3f04d30980e6a3f29c4ce9c" }
   ],
 
   // Publishes scheduled posts (calls /api/cron/publish internally). Cron Triggers are free.
   "triggers": { "crons": ["*/10 * * * *"] },
 
   "vars": {
-    "SITE_URL": "https://example.com",
-    "STORAGE_DRIVER": "github"
+    "SITE_URL": "https://inkframe.transf.workers.dev",
+    // Trial deploy: D1 media storage (no GitHub storage token yet). Code default remains "github".
+    "STORAGE_DRIVER": "d1"
   }
   // Secrets (wrangler secret put …): SETUP_TOKEN, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET,
   // GITHUB_STORAGE_TOKEN, CRON_SECRET, (optional) S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY

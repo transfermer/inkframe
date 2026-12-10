@@ -7,7 +7,7 @@ interface __BaseEnv_CloudflareEnv {
 	NEXT_TAG_CACHE_D1: D1Database;
 	ASSETS: Fetcher;
 	SITE_URL: "https://example.com";
-	STORAGE_DRIVER: "github";
+	STORAGE_DRIVER: "d1";
 	WORKER_SELF_REFERENCE: Service<typeof import("./worker").default>;
 }
 declare namespace Cloudflare {
