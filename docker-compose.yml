@@ -1,0 +1,15 @@
+services:
+  inkframe:
+    build: .
+    image: inkframe:latest
+    ports:
+      - "3000:3000"
+    env_file:
+      - apps/web/.env          # copy from apps/web/.env.example
+    environment:
+      DATABASE_PATH: /data/inkframe.db
+      LOCAL_STORAGE_DIR: /data/uploads
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+    volumes:
+      - ./data:/data           # SQLite file + uploaded media
+    restart: unless-stopped

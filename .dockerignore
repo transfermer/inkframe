@@ -1,0 +1,9 @@
+**/node_modules
+**/.next
+**/.open-next
+**/.wrangler
+**/.dev.vars
+**/.env
+**/seed.sql
+data
+.git

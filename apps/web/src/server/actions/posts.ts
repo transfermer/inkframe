@@ -1,0 +1,232 @@
+"use server";
+
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { canOn, can } from "@/lib/rbac";
+import { isValidSlug, slugify } from "@/lib/slug";
+import { requireUser } from "../auth/session";
+import { checkSource, listRevisionsFor, prepareHast, writeRevision } from "../content";
+import { getDb } from "../db";
+import { posts, postRevisions, postTags, tags } from "../db/schema";
+import { FEED_PATHS, revalidateContent } from "../revalidate";
+import { act, UserError } from "./_util";
+
+export type PostInput = {
+  id?: number;
+  title: string;
+  slug: string;
+  format: "md" | "mdx";
+  source: string;
+  hast: string | null;
+  excerpt?: string | null;
+  readingMinutes?: number;
+  categoryId?: number | null;
+  tags: string[];
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  ogImage?: string | null;
+  cover?: string | null;
+  visibility: "public" | "unlisted" | "private";
+  intent: "autosave" | "save" | "publish" | "unpublish";
+  /** epoch ms; in the future → scheduled */
+  publishAt?: number | null;
+};
+
+export type SavedPost = {
+  id: number;
+  slug: string;
+  status: "draft" | "published" | "scheduled";
+  version: number;
+  updatedAt: number;
+  liveUpdated: boolean;
+};
+
+async function uniqueSlug(base: string, selfId?: number) {
+  const db = await getDb();
+  let slug = base;
+  for (let i = 2; i < 50; i++) {
+    const hit = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(selfId ? and(eq(posts.slug, slug), ne(posts.id, selfId)) : eq(posts.slug, slug))
+      .get();
+    if (!hit) return slug;
+    slug = `${base}-${i}`;
+  }
+  throw new UserError("網址重複");
+}
+
+async function syncTags(postId: number, names: string[]) {
+  const db = await getDb();
+  const clean = [...new Set(names.map((n) => n.trim()).filter(Boolean))].slice(0, 20);
+  const ids: number[] = [];
+  for (const name of clean) {
+    const slug = slugify(name);
+    if (!slug) continue;
+    const existing = await db.select({ id: tags.id }).from(tags).where(eq(tags.slug, slug)).get();
+    if (existing) ids.push(existing.id);
+    else {
+      const ins = await db.insert(tags).values({ name, slug }).returning({ id: tags.id }).get();
+      ids.push(ins.id);
+    }
+  }
+  await db.delete(postTags).where(eq(postTags.postId, postId));
+  if (ids.length) await db.insert(postTags).values(ids.map((tagId) => ({ postId, tagId })));
+}
+
+export async function savePost(input: PostInput) {
+  return act<SavedPost>(async () => {
+    const user = await requireUser();
+    const db = await getDb();
+    checkSource(input.source);
+    const now = Date.now();
+    const title = input.title.trim().slice(0, 200) || "未命名";
+    const rawSlug = slugify(input.slug || input.title) || `post-${now.toString(36)}`;
+    if (!isValidSlug(rawSlug)) throw new UserError("網址格式不正確");
+    const hast = prepareHast(input.hast);
+
+    let existing = input.id ? await db.select().from(posts).where(eq(posts.id, input.id)).get() : undefined;
+    if (input.id && !existing) throw new UserError("找不到文章");
+
+    if (existing) {
+      if (!canOn(user, "edit", existing.authorId)) throw new UserError("你沒有編輯此文章的權限");
+    } else if (!can(user.role, "post.create")) throw new UserError("你沒有新增文章的權限");
+
+    const wantsPublish = input.intent === "publish";
+    if ((wantsPublish || input.intent === "unpublish") && !canOn(user, "publish", existing?.authorId ?? user.id)) {
+      throw new UserError("你沒有發布權限（投稿者請交由編輯發布）");
+    }
+
+    // Autosave on a live post never touches the live row: it is kept as a revision only.
+    if (existing && existing.status !== "draft" && input.intent === "autosave") {
+      const version = await writeRevision({ entityType: "post", entityId: existing.id, title, source: input.source, hast, kind: "autosave", authorId: user.id });
+      return { id: existing.id, slug: existing.slug, status: existing.status, version, updatedAt: now, liveUpdated: false };
+    }
+
+    const slug = await uniqueSlug(rawSlug, existing?.id);
+    let status = existing?.status ?? "draft";
+    let publishedAt = existing?.publishedAt ?? null;
+    if (wantsPublish) {
+      const at = input.publishAt ?? null;
+      if (at && at > now + 60_000) {
+        status = "scheduled";
+        publishedAt = at;
+      } else {
+        status = "published";
+        publishedAt = existing?.status === "published" && existing.publishedAt ? existing.publishedAt : at && at <= now ? at : now;
+      }
+    } else if (input.intent === "unpublish") {
+      status = "draft";
+    }
+
+    const values = {
+      title,
+      slug,
+      format: input.format,
+      source: input.source,
+      hast,
+      excerpt: (input.excerpt ?? "").slice(0, 300) || null,
+      readingMinutes: Math.max(1, Math.min(600, input.readingMinutes ?? 1)),
+      categoryId: input.categoryId ?? null,
+      seoTitle: input.seoTitle?.slice(0, 200) || null,
+      seoDescription: input.seoDescription?.slice(0, 400) || null,
+      ogImage: input.ogImage?.slice(0, 500) || null,
+      cover: input.cover?.slice(0, 500) || null,
+      visibility: input.visibility,
+      status,
+      publishedAt,
+      updatedAt: now,
+    } as const;
+
+    let id: number;
+    if (existing) {
+      await db.update(posts).set(values).where(eq(posts.id, existing.id));
+      id = existing.id;
+    } else {
+      const ins = await db.insert(posts).values({ ...values, authorId: user.id, createdAt: now }).returning({ id: posts.id }).get();
+      id = ins.id;
+      existing = undefined;
+    }
+    await syncTags(id, input.tags);
+
+    const kind = input.intent === "publish" ? "publish" : input.intent === "autosave" ? "autosave" : "manual";
+    const version = await writeRevision({ entityType: "post", entityId: id, title, source: input.source, hast, kind, authorId: user.id });
+
+    const wasLive = existing?.status === "published";
+    const isLive = status === "published";
+    if (wasLive || isLive) {
+      revalidateContent([`/posts/${slug}`, existing ? `/posts/${existing.slug}` : "", ...FEED_PATHS].filter(Boolean));
+    }
+    return { id, slug, status, version, updatedAt: now, liveUpdated: wasLive || isLive };
+  });
+}
+
+export async function deletePost(id: number) {
+  return act(async () => {
+    const user = await requireUser();
+    const db = await getDb();
+    const p = await db.select().from(posts).where(eq(posts.id, id)).get();
+    if (!p) throw new UserError("找不到文章");
+    if (!canOn(user, "delete", p.authorId)) throw new UserError("你沒有刪除此文章的權限");
+    await db.delete(postRevisions).where(and(eq(postRevisions.entityType, "post"), eq(postRevisions.entityId, id)));
+    await db.delete(posts).where(eq(posts.id, id));
+    if (p.status === "published") revalidateContent([`/posts/${p.slug}`, ...FEED_PATHS]);
+    return null;
+  });
+}
+
+export async function getRevisions(entityType: "post" | "page", entityId: number) {
+  return act(async () => {
+    await requireUser();
+    return listRevisionsFor(entityType, entityId);
+  });
+}
+
+export async function getRevisionSource(revisionId: number) {
+  return act(async () => {
+    await requireUser();
+    const db = await getDb();
+    const r = await db
+      .select({ id: postRevisions.id, version: postRevisions.version, title: postRevisions.title, source: postRevisions.source, entityType: postRevisions.entityType, entityId: postRevisions.entityId, createdAt: postRevisions.createdAt, kind: postRevisions.kind })
+      .from(postRevisions)
+      .where(eq(postRevisions.id, revisionId))
+      .get();
+    if (!r) throw new UserError("找不到版本");
+    return r;
+  });
+}
+
+/** Restore copies an old revision into the live row (for drafts) or into a new revision (for live posts, then publish). */
+export async function restoreRevision(revisionId: number) {
+  return act(async () => {
+    const user = await requireUser();
+    const db = await getDb();
+    const r = await db.select().from(postRevisions).where(eq(postRevisions.id, revisionId)).get();
+    if (!r || r.entityType !== "post") throw new UserError("找不到版本");
+    const p = await db.select().from(posts).where(eq(posts.id, r.entityId)).get();
+    if (!p) throw new UserError("找不到文章");
+    if (!canOn(user, "edit", p.authorId)) throw new UserError("權限不足");
+    const live = p.status === "published";
+    if (live && !canOn(user, "publish", p.authorId)) throw new UserError("還原已發布文章需要發布權限");
+    await db.update(posts).set({ title: r.title, source: r.source, hast: r.hast, updatedAt: Date.now() }).where(eq(posts.id, p.id));
+    const version = await writeRevision({ entityType: "post", entityId: p.id, title: r.title, source: r.source, hast: r.hast, kind: "restore", authorId: user.id, note: `還原自 v${r.version}` });
+    if (live) revalidateContent([`/posts/${p.slug}`, ...FEED_PATHS]);
+    return { version, title: r.title, source: r.source };
+  });
+}
+
+export async function bulkSetStatus(ids: number[], status: "draft" | "published") {
+  return act(async () => {
+    const user = await requireUser();
+    const db = await getDb();
+    const rows = await db.select().from(posts).where(inArray(posts.id, ids.slice(0, 100))).orderBy(desc(posts.id)).all();
+    for (const p of rows) {
+      if (!canOn(user, "publish", p.authorId)) throw new UserError("部分文章沒有發布權限");
+    }
+    const now = Date.now();
+    for (const p of rows) {
+      await db.update(posts).set({ status, publishedAt: status === "published" ? p.publishedAt ?? now : p.publishedAt, updatedAt: now }).where(eq(posts.id, p.id));
+    }
+    revalidateContent(FEED_PATHS);
+    return null;
+  });
+}

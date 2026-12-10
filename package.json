@@ -1,0 +1,19 @@
+{
+  "name": "inkframe",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.28.0",
+  "engines": { "node": ">=20.9" },
+  "scripts": {
+    "dev": "pnpm --filter @inkframe/web dev",
+    "build": "pnpm --filter @inkframe/web build",
+    "build:cf": "pnpm --filter @inkframe/web build:cf",
+    "preview:cf": "pnpm --filter @inkframe/web preview:cf",
+    "deploy:cf": "pnpm --filter @inkframe/web deploy:cf",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "db:generate": "pnpm --filter @inkframe/web db:generate",
+    "db:migrate:local": "pnpm --filter @inkframe/web db:migrate:local",
+    "seed": "pnpm --filter @inkframe/web seed"
+  }
+}

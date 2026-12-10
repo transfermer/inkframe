@@ -1,0 +1,29 @@
+import { eq } from "drizzle-orm";
+import { notFound } from "next/navigation";
+import { canOn } from "@/lib/rbac";
+import { RenderHast } from "@/lib/mdx/render";
+import { requireUserPage } from "@/server/auth/session";
+import { getDb } from "@/server/db";
+import { pages, posts } from "@/server/db/schema";
+
+/** Draft preview (signed-in only, never cached). */
+export default async function Preview({ params }: { params: Promise<{ kind: string; id: string }> }) {
+  const user = await requireUserPage();
+  const { kind, id } = await params;
+  const db = await getDb();
+  const row =
+    kind === "post" ? await db.select().from(posts).where(eq(posts.id, Number(id))).get()
+    : kind === "page" ? await db.select().from(pages).where(eq(pages.id, Number(id))).get()
+    : undefined;
+  if (!row) notFound();
+  if (kind === "post" && !canOn(user, "edit", row.authorId)) notFound();
+  return (
+    <div style={{ gridColumn: "1 / -1" }}>
+      <div className="top"><span className="crumb">預覽 · {row.status === "published" ? "已發布" : "草稿"}（未公開快取）</span><a className="btn sm" href={`/admin/${kind}s/${id}`}>回到編輯</a></div>
+      <main className="wrap">
+        <header className="art-h g12"><div className="meta" /><h1>{row.title}</h1>{row.excerpt ? <p className="lede">{row.excerpt}</p> : null}</header>
+        <div className="art-b g12"><aside /><div className="prose"><RenderHast hast={row.hast} /></div></div>
+      </main>
+    </div>
+  );
+}

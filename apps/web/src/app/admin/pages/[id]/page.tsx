@@ -1,0 +1,30 @@
+import { eq } from "drizzle-orm";
+import { notFound } from "next/navigation";
+import { ContentEditor } from "@/components/admin/content-editor";
+import { can } from "@/lib/rbac";
+import { requireUserPage } from "@/server/auth/session";
+import { listRevisionsFor } from "@/server/content";
+import { getDb } from "@/server/db";
+import { pages } from "@/server/db/schema";
+
+export default async function EditPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUserPage();
+  if (!can(user.role, "page.manage")) return <div className="adm-body"><div className="err">權限不足</div></div>;
+  const id = Number((await params).id);
+  const db = await getDb();
+  const p = Number.isInteger(id) ? await db.select().from(pages).where(eq(pages.id, id)).get() : undefined;
+  if (!p) notFound();
+  const revs = await listRevisionsFor("page", id);
+  return (
+    <ContentEditor
+      kind="page"
+      initial={{
+        id: p.id, title: p.title, slug: p.slug, source: p.source, format: p.type, status: p.status, visibility: p.visibility, publishedAt: p.publishedAt,
+        excerpt: p.excerpt, seoTitle: p.seoTitle, seoDescription: p.seoDescription, ogImage: p.ogImage, showInNav: p.showInNav, navOrder: p.navOrder, updatedAt: p.updatedAt,
+      }}
+      revisions={revs}
+      canPublish
+      canDelete
+    />
+  );
+}

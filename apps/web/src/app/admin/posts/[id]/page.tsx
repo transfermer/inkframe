@@ -1,0 +1,39 @@
+import { eq } from "drizzle-orm";
+import { notFound } from "next/navigation";
+import { ContentEditor } from "@/components/admin/content-editor";
+import { canOn } from "@/lib/rbac";
+import { requireUserPage } from "@/server/auth/session";
+import { listRevisionsFor } from "@/server/content";
+import { getDb } from "@/server/db";
+import { categories, posts, postTags, tags } from "@/server/db/schema";
+
+export default async function EditPost({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUserPage();
+  const id = Number((await params).id);
+  if (!Number.isInteger(id)) notFound();
+  const db = await getDb();
+  const post = await db.select().from(posts).where(eq(posts.id, id)).get();
+  if (!post) notFound();
+  if (!canOn(user, "edit", post.authorId)) {
+    return <div className="adm-body"><div className="err">你沒有編輯此文章的權限。</div></div>;
+  }
+  const [cats, tagRows, revs] = await Promise.all([
+    db.select({ id: categories.id, name: categories.name, parentId: categories.parentId }).from(categories).orderBy(categories.sort, categories.name).all(),
+    db.select({ name: tags.name }).from(postTags).innerJoin(tags, eq(tags.id, postTags.tagId)).where(eq(postTags.postId, id)).all(),
+    listRevisionsFor("post", id),
+  ]);
+  return (
+    <ContentEditor
+      kind="post"
+      initial={{
+        id: post.id, title: post.title, slug: post.slug, source: post.source, format: post.format, status: post.status, visibility: post.visibility,
+        publishedAt: post.publishedAt, excerpt: post.excerpt, categoryId: post.categoryId, tags: tagRows.map((x) => x.name),
+        seoTitle: post.seoTitle, seoDescription: post.seoDescription, ogImage: post.ogImage, cover: post.cover, updatedAt: post.updatedAt,
+      }}
+      categories={cats}
+      revisions={revs}
+      canPublish={canOn(user, "publish", post.authorId)}
+      canDelete={canOn(user, "delete", post.authorId)}
+    />
+  );
+}

@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  better-sqlite3: true
+  esbuild: true
+  workerd: true
+  sharp: true
+  "@ast-grep/napi": true
+minimumReleaseAgeExclude:
+  - "@cloudflare/workers-utils@0.64.0"
+  - miniflare@5.20261208.1
+  - wrangler@4.173.1

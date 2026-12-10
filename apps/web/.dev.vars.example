@@ -1,0 +1,10 @@
+# Local secrets for `wrangler dev` / `opennextjs-cloudflare preview` (copy to .dev.vars)
+SETUP_TOKEN=change-me-long-random
+CRON_SECRET=change-me-too
+# Dev-only login shortcut (works only on localhost). NEVER set in production.
+INKFRAME_DEV_LOGIN=1
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+GITHUB_STORAGE_TOKEN=
+# github (default) | s3 | d1 (blobs in D1, handy for local dev)
+STORAGE_DRIVER=d1

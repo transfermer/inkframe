@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { PostRows, SiteHeader } from "@/components/site";
+import { t } from "@/i18n/zh-Hant";
+import { getNavPagesCached, getSettingsCached, siteBaseUrl } from "@/server/cached";
+import { getCategoryBySlug, listPublishedPosts } from "@/server/queries";
+
+export const dynamicParams = true;
+export async function generateStaticParams() {
+  return [];
+}
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const slug = decodeURIComponent((await params).slug);
+  const [c, base] = await Promise.all([getCategoryBySlug(slug), siteBaseUrl()]);
+  if (!c) return { title: "找不到分類" };
+  return { title: `${t.site.category}：${c.name}`, description: c.description ?? undefined, alternates: { canonical: `${base}/category/${c.slug}` } };
+}
+
+export default async function CategoryPage({ params }: Props) {
+  const slug = decodeURIComponent((await params).slug);
+  const c = await getCategoryBySlug(slug);
+  if (!c) notFound();
+  const [settings, nav, list] = await Promise.all([getSettingsCached(), getNavPagesCached(), listPublishedPosts({ limit: 100, categoryId: c.id })]);
+  return (
+    <>
+      <SiteHeader active="posts" navPages={nav} />
+      <main className="wrap">
+        <section className="g12 sec-grid">
+          <div className="sec">
+            <h2>{t.site.category}</h2>
+            <div className="mono muted" style={{ marginTop: 6 }}>{t.site.postsCount(list.total)}</div>
+          </div>
+          <div className="list">
+            <div className="row" style={{ gridTemplateColumns: "1fr" }}>
+              <h3 style={{ fontSize: 44, fontWeight: 900 }}>{c.name}</h3>
+              {c.description ? <p>{c.description}</p> : null}
+            </div>
+            <PostRows items={list.items} tz={settings.site.timezone} />
+          </div>
+        </section>
+      </main>
+    </>
+  );
+}

@@ -1,0 +1,124 @@
+"use server";
+
+import { desc, eq } from "drizzle-orm";
+import { can } from "@/lib/rbac";
+import { shortId } from "../auth/crypto";
+import { requirePermission, requireUser } from "../auth/session";
+import { getDb, getEnv } from "../db";
+import { media, type Media } from "../db/schema";
+import { getSettings } from "../settings";
+import { getStorage, resolveDriver } from "../storage";
+import { act, UserError } from "./_util";
+
+const MAX_VARIANT_BYTES = 4 * 1024 * 1024;
+const ALLOWED = new Set(["image/webp", "image/avif", "image/jpeg", "image/png", "image/gif", "image/svg+xml"]);
+
+export type MediaMeta = {
+  name: string;
+  width: number;
+  height: number;
+  alt?: string;
+  exif?: Record<string, unknown> | null;
+  /** variant widths in the same order as the `variant` files */
+  widths: number[];
+  mime: string;
+};
+
+/**
+ * Receives variants ALREADY resized + WebP-encoded in the browser.
+ * The server only validates, stores and records — no image processing here.
+ */
+export async function uploadMedia(form: FormData) {
+  return act(async () => {
+    const user = await requirePermission("media.upload");
+    const meta = JSON.parse(String(form.get("meta") ?? "{}")) as MediaMeta;
+    const files = form.getAll("variant").filter((f): f is File => typeof f === "object" && "arrayBuffer" in f);
+    if (!files.length || files.length > 4 || files.length !== meta.widths?.length) throw new UserError("上傳資料不完整");
+    const mime = files[0].type || meta.mime;
+    if (!ALLOWED.has(mime)) throw new UserError("不支援的檔案格式");
+    if (mime === "image/svg+xml") throw new UserError("基於安全考量暫不接受 SVG");
+
+    const [settings, env] = await Promise.all([getSettings(), getEnv()]);
+    const driver = resolveDriver(settings.storage, env);
+    const storage = await getStorage(settings.storage, env, driver);
+    const sid = shortId(8);
+    const d = new Date();
+    const prefix = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    const ext = mime === "image/webp" ? "webp" : mime.split("/")[1];
+    const sizes: Record<string, { key: string; w: number; h: number; bytes: number }> = {};
+    let largest = { key: "", bytes: 0, w: 0 };
+    let url: string | undefined;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      if (f.size > MAX_VARIANT_BYTES) throw new UserError("單一尺寸超過 4 MB，請先壓縮");
+      const w = Math.round(meta.widths[i]);
+      const h = Math.round((meta.height / meta.width) * w);
+      const key = `${prefix}/${sid}-${w}.${ext}`;
+      const data = new Uint8Array(await f.arrayBuffer());
+      const res = await storage.put(key, data, mime);
+      sizes[String(w)] = { key, w, h, bytes: f.size };
+      if (w > largest.w) {
+        largest = { key, bytes: f.size, w };
+        url = res.url;
+      }
+    }
+    const db = await getDb();
+    const row = await db
+      .insert(media)
+      .values({
+        shortId: sid, key: largest.key, driver, url: url ?? null, mime, bytes: largest.bytes,
+        width: Math.round(meta.width), height: Math.round(meta.height), sizes: JSON.stringify(sizes),
+        exif: meta.exif ? JSON.stringify(meta.exif).slice(0, 4000) : null,
+        alt: meta.alt?.slice(0, 300) ?? null, title: meta.name?.slice(0, 200) ?? null, uploaderId: user.id, createdAt: Date.now(),
+      })
+      .returning()
+      .get();
+    return row as Media;
+  });
+}
+
+export async function updateMediaAlt(id: number, alt: string) {
+  return act(async () => {
+    const user = await requirePermission("media.upload");
+    const db = await getDb();
+    const m = await db.select().from(media).where(eq(media.id, id)).get();
+    if (!m) throw new UserError("找不到媒體");
+    if (m.uploaderId !== user.id && !can(user.role, "media.manage.any")) throw new UserError("權限不足");
+    await db.update(media).set({ alt: alt.slice(0, 300) }).where(eq(media.id, id));
+    return null;
+  });
+}
+
+export async function deleteMedia(id: number) {
+  return act(async () => {
+    const user = await requirePermission("media.upload");
+    const db = await getDb();
+    const m = await db.select().from(media).where(eq(media.id, id)).get();
+    if (!m) throw new UserError("找不到媒體");
+    if (m.uploaderId !== user.id && !can(user.role, "media.manage.any")) throw new UserError("權限不足");
+    const [settings, env] = await Promise.all([getSettings(), getEnv()]);
+    try {
+      const storage = await getStorage(settings.storage, env, m.driver as never);
+      const sizes = JSON.parse(m.sizes ?? "{}") as Record<string, { key: string }>;
+      for (const v of Object.values(sizes)) await storage.delete(v.key);
+    } catch (e) {
+      console.error("[media] storage delete failed", e);
+    }
+    await db.delete(media).where(eq(media.id, id));
+    return null;
+  });
+}
+
+/** Used by the editor's image picker. */
+export async function listMediaForPicker(limit = 60) {
+  return act(async () => {
+    await requireUser();
+    const db = await getDb();
+    return db
+      .select({ id: media.id, shortId: media.shortId, alt: media.alt, title: media.title, width: media.width, height: media.height })
+      .from(media)
+      .orderBy(desc(media.id))
+      .limit(limit)
+      .all();
+  });
+}

@@ -1,0 +1,89 @@
+import type { NextConfig } from "next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+import path from "node:path";
+
+/**
+ * INKFRAME_TARGET selects the platform adapter at build time:
+ *   cloudflare (default) → D1 / KV / Cache API via @opennextjs/cloudflare
+ *   node                 → better-sqlite3 + local disk (Docker / `next start`)
+ * The alias keeps Node-only modules (better-sqlite3, fs) out of the Worker bundle.
+ */
+const target = process.env.INKFRAME_TARGET === "node" ? "node" : "cloudflare";
+const platformFile = `./src/server/platform/${target}.ts`;
+
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  {
+    key: "Content-Security-Policy",
+    value: [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data:",
+      "connect-src 'self'",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self' https://github.com",
+      "object-src 'none'",
+    ].join("; "),
+  },
+];
+
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+  poweredByHeader: false,
+  output: target === "node" ? "standalone" : undefined,
+  outputFileTracingRoot: path.join(import.meta.dirname, "../../"),
+  transpilePackages: ["@inkframe/ui"],
+  serverExternalPackages: target === "node" ? ["better-sqlite3"] : [],
+  env: { INKFRAME_TARGET: target },
+  images: { unoptimized: true },
+  turbopack: {
+    root: path.join(import.meta.dirname, "../../"),
+    resolveAlias: { "@platform": platformFile },
+  },
+  webpack(config) {
+    config.resolve.alias = { ...(config.resolve.alias ?? {}), "@platform": path.resolve(import.meta.dirname, platformFile) };
+    return config;
+  },
+  experimental: {
+    // Media variants are compressed in the browser first; keep a sane ceiling.
+    serverActions: { bodySizeLimit: "8mb" },
+  },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        // Public routes that read the DB are dynamic-param routes with empty
+        // generateStaticParams: rendered on first request, cached (ISR) until a
+        // Server Action revalidates them. Nothing touches the DB at build time.
+        { source: "/", destination: "/page/1" },
+        { source: "/rss.xml", destination: "/feed/rss" },
+        { source: "/atom.xml", destination: "/feed/atom" },
+        { source: "/feed.json", destination: "/feed/json" },
+        { source: "/sitemap.xml", destination: "/feed/sitemap" },
+        { source: "/robots.txt", destination: "/feed/robots" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
+  async headers() {
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/admin/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Cache-Control", value: "private, no-store" }] },
+    ];
+  },
+};
+
+export default nextConfig;
+
+if (target === "cloudflare" && process.env.NODE_ENV === "development") {
+  // Exposes local D1/KV bindings to `next dev` through getCloudflareContext().
+  initOpenNextCloudflareForDev();
+}
