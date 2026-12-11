@@ -3,12 +3,14 @@ import { and, eq, gt } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { can, atLeast, type Permission, type Role } from "@/lib/rbac";
+import { can, atLeast, isStaff, type Permission, type Role } from "@/lib/rbac";
 import { getDb } from "../db";
 import { sessions, users, type User } from "../db/schema";
 import { randomToken, sha256Hex } from "./crypto";
 
 export const SESSION_COOKIE = "if_session";
+/** Non-secret hint cookie ("1") so static pages only call /api/me when someone is signed in. */
+export const HINT_COOKIE = "if_g";
 const TTL_MS = 30 * 24 * 3600 * 1000;
 const TOUCH_MS = 15 * 60 * 1000;
 
@@ -40,6 +42,7 @@ export async function createSession(userId: string, method: string) {
     path: "/",
     maxAge: TTL_MS / 1000,
   });
+  jar.set(HINT_COOKIE, "1", { httpOnly: false, secure: meta.proto === "https", sameSite: "lax", path: "/", maxAge: TTL_MS / 1000 });
   return id;
 }
 
@@ -76,6 +79,7 @@ export async function destroyCurrentSession() {
     await db.delete(sessions).where(eq(sessions.id, await sha256Hex(token)));
   }
   jar.delete(SESSION_COOKIE);
+  jar.delete(HINT_COOKIE);
 }
 
 export class AuthError extends Error {
@@ -84,15 +88,24 @@ export class AuthError extends Error {
   }
 }
 
-/** For pages: redirect to /login. */
+/** For admin pages: redirect to /login. Guests (registered commenters) go to /me. */
 export async function requireUserPage(): Promise<SessionUser> {
   const u = await getCurrentUser();
   if (!u) redirect("/login");
+  if (!isStaff(u.role)) redirect("/me");
   return u;
 }
 
-/** For Server Actions: throw (caught by action wrapper). */
+/** For admin Server Actions: throw (caught by action wrapper). Guests are rejected. */
 export async function requireUser(): Promise<SessionUser> {
+  const u = await getCurrentUser();
+  if (!u) throw new AuthError("UNAUTHENTICATED", "請先登入");
+  if (!isStaff(u.role)) throw new AuthError("FORBIDDEN", "訪客帳號無法使用後台");
+  return u;
+}
+
+/** Any signed-in account, including guests (notifications, own profile). */
+export async function requireAnyUser(): Promise<SessionUser> {
   const u = await getCurrentUser();
   if (!u) throw new AuthError("UNAUTHENTICATED", "請先登入");
   return u;

@@ -5,11 +5,18 @@ import { createSession, getCurrentUser, requestMeta } from "@/server/auth/sessio
 import { getDb, getEnv } from "@/server/db";
 import { users } from "@/server/db/schema";
 import { rateLimit } from "@/server/rate-limit";
+import { shortId } from "@/server/auth/crypto";
+import { guard } from "@/server/security";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const fail = (code: string) => NextResponse.redirect(new URL(`/login?error=${code}`, req.url));
+  const stateParam = req.nextUrl.searchParams.get("state") ?? "";
+  const nextCookie = req.cookies.get("if_next")?.value ?? "/";
+  const guestNext = nextCookie.startsWith("/") && !nextCookie.startsWith("//") ? nextCookie : "/";
+  const fail = (code: string) =>
+    NextResponse.redirect(new URL(stateParam.startsWith("guest.") ? guestNext : `/login?error=${code}`, req.url));
+  if (!(await guard("/auth/github/callback")).ok) return new NextResponse("Forbidden", { status: 403 });
   const { ip } = await requestMeta();
   if (!(await rateLimit(`gh:${ip}`, 20, 600)).ok) return fail("rate_limited");
 
@@ -47,6 +54,18 @@ export async function GET(req: NextRequest) {
   }
 
   let user = await db.select().from(users).where(eq(users.githubId, gh.id)).get();
+  if (!user && state.startsWith("guest.")) {
+    // Commenter registration: invited staff accounts still bind by login first.
+    const invited = await db.select().from(users).where(eq(users.githubLogin, login)).get();
+    if (invited && !invited.githubId) {
+      await db.update(users).set({ githubId: gh.id, status: invited.status === "invited" ? "active" : invited.status, avatarUrl: gh.avatar_url ?? null }).where(eq(users.id, invited.id));
+      user = { ...invited, status: invited.status === "invited" ? "active" : invited.status };
+    } else if (!invited) {
+      const id = `u_${shortId(12)}`;
+      await db.insert(users).values({ id, name: (gh.name || gh.login).slice(0, 60), githubId: gh.id, githubLogin: login, avatarUrl: gh.avatar_url ?? null, role: "guest", status: "active", createdAt: Date.now() });
+      user = await db.select().from(users).where(eq(users.id, id)).get();
+    } else return fail("oauth_user");
+  }
   if (!user) {
     // Invited by GitHub username (first sign-in binds the numeric id).
     user = await db.select().from(users).where(eq(users.githubLogin, login)).get();
@@ -56,7 +75,8 @@ export async function GET(req: NextRequest) {
   }
   if (user.status !== "active") return fail("disabled");
   await createSession(user.id, "github");
-  const res = NextResponse.redirect(new URL("/admin", req.url));
+  const res = NextResponse.redirect(new URL(state.startsWith("guest.") ? guestNext : "/admin", req.url));
   res.cookies.delete({ name: "if_oauth", path: "/auth/github" });
+  res.cookies.delete({ name: "if_next", path: "/auth/github" });
   return res;
 }

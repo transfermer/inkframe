@@ -22,7 +22,29 @@ export type StorageSettings = {
 };
 export type MediaSettings = { hotlinkAllow: string[]; allowEmptyReferer: boolean };
 
-export type AllSettings = { site: SiteSettings; social: SocialSettings; storage: StorageSettings; media: MediaSettings };
+export type CommentSettings = {
+  /** Site-wide switch (per-post switch lives on the post). */
+  enabled: boolean;
+  /** all = every untrusted comment waits; known = auto-approve authors with an approved comment; none = only spam checks. */
+  moderation: "all" | "known" | "none";
+};
+export type SecuritySettings = {
+  /** One per line; plain substrings (case-insensitive) or /regex/. Matches → spam. */
+  keywords: string[];
+  maxLinks: number;
+  minFillSec: number;
+  powBase: number;
+  powMax: number;
+  powTtlMin: number;
+  commentLimit: number;
+  likeLimit: number;
+  powLimit: number;
+  /** Window for the three limits above, seconds. */
+  rateWindowSec: number;
+  eventRetentionDays: number;
+};
+
+export type AllSettings = { site: SiteSettings; social: SocialSettings; storage: StorageSettings; media: MediaSettings; comments: CommentSettings; security: SecuritySettings };
 
 export const DEFAULT_SETTINGS: AllSettings = {
   site: {
@@ -42,6 +64,20 @@ export const DEFAULT_SETTINGS: AllSettings = {
     s3: { endpoint: "", bucket: "", region: "auto", publicBaseUrl: "" },
   },
   media: { hotlinkAllow: [], allowEmptyReferer: true },
+  comments: { enabled: true, moderation: "all" },
+  security: {
+    keywords: [],
+    maxLinks: 3,
+    minFillSec: 3,
+    powBase: 14,
+    powMax: 22,
+    powTtlMin: 30,
+    commentLimit: 6,
+    likeLimit: 40,
+    powLimit: 40,
+    rateWindowSec: 600,
+    eventRetentionDays: 14,
+  },
 };
 
 export type SettingsKey = keyof AllSettings;

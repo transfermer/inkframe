@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ContentEditor } from "@/components/admin/content-editor";
 import { canOn } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
+import { ogContext } from "@/server/og-context";
 import { listRevisionsFor } from "@/server/content";
 import { getDb } from "@/server/db";
 import { categories, posts, postTags, tags } from "@/server/db/schema";
@@ -17,10 +18,11 @@ export default async function EditPost({ params }: { params: Promise<{ id: strin
   if (!canOn(user, "edit", post.authorId)) {
     return <div className="adm-body"><div className="err">你沒有編輯此文章的權限。</div></div>;
   }
-  const [cats, tagRows, revs] = await Promise.all([
+  const [cats, tagRows, revs, og] = await Promise.all([
     db.select({ id: categories.id, name: categories.name, parentId: categories.parentId }).from(categories).orderBy(categories.sort, categories.name).all(),
     db.select({ name: tags.name }).from(postTags).innerJoin(tags, eq(tags.id, postTags.tagId)).where(eq(postTags.postId, id)).all(),
     listRevisionsFor("post", id),
+    ogContext(user.role),
   ]);
   return (
     <ContentEditor
@@ -29,11 +31,13 @@ export default async function EditPost({ params }: { params: Promise<{ id: strin
         id: post.id, title: post.title, slug: post.slug, source: post.source, format: post.format, status: post.status, visibility: post.visibility,
         publishedAt: post.publishedAt, excerpt: post.excerpt, categoryId: post.categoryId, tags: tagRows.map((x) => x.name),
         seoTitle: post.seoTitle, seoDescription: post.seoDescription, ogImage: post.ogImage, cover: post.cover, updatedAt: post.updatedAt,
+        commentsEnabled: post.commentsEnabled, ogAuto: post.ogAuto, ogAutoKey: post.ogAutoKey,
       }}
       categories={cats}
       revisions={revs}
       canPublish={canOn(user, "publish", post.authorId)}
       canDelete={canOn(user, "delete", post.authorId)}
+      og={og}
     />
   );
 }

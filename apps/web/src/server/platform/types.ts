@@ -16,6 +16,8 @@ export type AppEnv = {
   S3_ACCESS_KEY_ID?: string;
   S3_SECRET_ACCESS_KEY?: string;
   LOCAL_STORAGE_DIR?: string;
+  /** HMAC key for PoW challenges + hashed IPs (≥ 32 chars). Falls back to a generated key stored in D1. */
+  POW_SECRET?: string;
 };
 
 export interface KVLike {

@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_rethrow } from "next/navigation";
-import { AuthError } from "../auth/session";
+import { AuthError, getCurrentUser } from "../auth/session";
+import { guard } from "../security";
 import { StorageConfigError } from "../storage";
 
 export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error: string };
@@ -8,8 +9,18 @@ export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error:
 /** A message safe to show to the user. */
 export class UserError extends Error {}
 
+/** Ban / WAF for Server Actions. Admins are never locked out (they must be able to unban). */
+async function actionGuard() {
+  const g = await guard();
+  if (g.ok) return;
+  const u = await getCurrentUser();
+  if (u?.role === "admin") return;
+  throw new UserError("你的連線已被封鎖");
+}
+
 export async function act<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   try {
+    await actionGuard();
     return { ok: true, data: await fn() };
   } catch (e) {
     unstable_rethrow(e);

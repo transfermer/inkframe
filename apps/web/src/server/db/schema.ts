@@ -13,7 +13,7 @@ export const users = sqliteTable(
     githubId: integer("github_id"),
     githubLogin: text("github_login"), // lower-case login, used for invites
     avatarUrl: text("avatar_url"),
-    role: text("role", { enum: ["admin", "editor", "author", "contributor"] }).notNull().default("contributor"),
+    role: text("role", { enum: ["admin", "editor", "author", "contributor", "guest"] }).notNull().default("contributor"),
     status: text("status", { enum: ["active", "invited", "disabled"] }).notNull().default("active"),
     createdAt: integer("created_at").notNull().default(now),
     lastLoginAt: integer("last_login_at"),
@@ -111,6 +111,11 @@ export const posts = sqliteTable(
     cover: text("cover"),
     categoryId: integer("category_id").references(() => categories.id, { onDelete: "set null" }),
     readingMinutes: integer("reading_minutes").notNull().default(1),
+    /** Phase 2: per-post comment switch (1 = open). */
+    commentsEnabled: integer("comments_enabled", { mode: "boolean" }).notNull().default(true),
+    /** Phase 2: browser-generated OG card (media short id) + the title/site key it was drawn from. */
+    ogAuto: text("og_auto"),
+    ogAutoKey: text("og_auto_key"),
   },
   (t) => [
     uniqueIndex("posts_slug_uq").on(t.slug),
@@ -203,6 +208,121 @@ export const rateLimits = sqliteTable("rate_limits", {
   resetAt: integer("reset_at").notNull(),
 });
 
+// ── Phase 2: comments, anti-spam, notifications ───────────────────────────────
+
+export const comments = sqliteTable(
+  "comments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    postId: integer("post_id").notNull().references(() => posts.id, { onDelete: "cascade" }),
+    parentId: integer("parent_id"),
+    /** 0..2 (three visible levels). */
+    depth: integer("depth").notNull().default(0),
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    authorName: text("author_name").notNull(),
+    /** sha-256(lower(trim(email))) for anonymous guests; identity + avatar seed. Raw email is never stored. */
+    emailHash: text("email_hash"),
+    /** Raw Markdown-subset source; rendered + escaped in the browser (and admin). */
+    body: text("body").notNull(),
+    status: text("status", { enum: ["pending", "approved", "spam", "deleted"] }).notNull().default("pending"),
+    likes: integer("likes").notNull().default(0),
+    /** Kept for moderation (ban from comment). */
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    spamReason: text("spam_reason"),
+    createdAt: integer("created_at").notNull().default(now),
+    updatedAt: integer("updated_at").notNull().default(now),
+    approvedAt: integer("approved_at"),
+  },
+  (t) => [
+    index("comments_post_status_idx").on(t.postId, t.status, t.id),
+    index("comments_status_idx").on(t.status, t.id),
+    index("comments_parent_idx").on(t.parentId),
+    index("comments_email_idx").on(t.emailHash),
+  ],
+);
+
+/** One row per (comment, voter). voter = "c:<sha256(cookie)>" or "i:<hmac(ip)>"; both are checked. */
+export const commentLikes = sqliteTable(
+  "comment_likes",
+  {
+    commentId: integer("comment_id").notNull().references(() => comments.id, { onDelete: "cascade" }),
+    voter: text("voter").notNull(),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.voter] })],
+);
+
+/** Trusted commenters skip moderation. identity = "u:<userId>" | "e:<emailHash>". */
+export const commentTrust = sqliteTable("comment_trust", {
+  identity: text("identity").primaryKey(),
+  label: text("label"),
+  createdBy: text("created_by"),
+  createdAt: integer("created_at").notNull().default(now),
+});
+
+/** Single-use ledger for PoW challenges (row written at verify time). */
+export const powUsed = sqliteTable("pow_used", {
+  id: text("id").primaryKey(),
+  expiresAt: integer("expires_at").notNull(),
+});
+
+export const bans = sqliteTable(
+  "bans",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    kind: text("kind", { enum: ["ip", "cidr"] }).notNull(),
+    value: text("value").notNull(),
+    reason: text("reason"),
+    expiresAt: integer("expires_at"),
+    createdBy: text("created_by"),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("bans_value_uq").on(t.value)],
+);
+
+export const wafRules = sqliteTable("waf_rules", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  field: text("field", { enum: ["ua", "path", "country", "ip"] }).notNull(),
+  op: text("op", { enum: ["contains", "equals", "prefix", "regex"] }).notNull(),
+  value: text("value").notNull(),
+  action: text("action", { enum: ["block", "challenge"] }).notNull().default("block"),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  note: text("note"),
+  hits: integer("hits").notNull().default(0),
+  createdAt: integer("created_at").notNull().default(now),
+});
+
+export const securityEvents = sqliteTable(
+  "security_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: integer("at").notNull(),
+    kind: text("kind").notNull(), // ban | waf | rate | pow | honeypot | fast | keyword | links
+    ip: text("ip"),
+    country: text("country"),
+    path: text("path"),
+    ua: text("ua"),
+    detail: text("detail"),
+  },
+  (t) => [index("security_events_at_idx").on(t.at)],
+);
+
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["comment_pending", "comment_reply", "moderation_result"] }).notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    link: text("link"),
+    readAt: integer("read_at"),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.readAt, t.id)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Post = typeof posts.$inferSelect;
 export type Page = typeof pages.$inferSelect;
@@ -210,3 +330,5 @@ export type Media = typeof media.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Tag = typeof tags.$inferSelect;
 export type Revision = typeof postRevisions.$inferSelect;
+export type Comment = typeof comments.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;

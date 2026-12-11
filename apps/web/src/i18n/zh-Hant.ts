@@ -28,14 +28,14 @@ export const zhHant = {
     groups: { content: "內容", interact: "互動", system: "系統" },
     nav: {
       dashboard: "儀表板", posts: "文章", pages: "頁面", works: "作品", media: "媒體庫", taxonomy: "分類與標籤",
-      comments: "評論", links: "友鏈", subscribers: "訂閱者",
+      comments: "評論", notifications: "通知", links: "友鏈", subscribers: "訂閱者",
       analytics: "統計", security: "安全與封鎖", audit: "稽核紀錄", diagnostics: "診斷", users: "使用者與權限", settings: "設定",
       account: "我的帳號",
     },
     soon: "即將推出",
     status: { draft: "草稿", published: "已發布", scheduled: "排程中" },
     visibility: { public: "公開", unlisted: "不公開列出", private: "私人" },
-    roles: { admin: "管理員", editor: "編輯", author: "作者", contributor: "投稿者" },
+    roles: { admin: "管理員", editor: "編輯", author: "作者", contributor: "投稿者", guest: "訪客" },
     actions: {
       save: "儲存", publish: "發布 →", update: "更新 →", unpublish: "取消發布", preview: "預覽", delete: "刪除",
       newPost: "新增文章", newPage: "新增頁面", restore: "還原此版本", compare: "比對與還原 →", close: "關閉",

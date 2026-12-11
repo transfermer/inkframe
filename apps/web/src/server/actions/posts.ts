@@ -5,8 +5,10 @@ import { canOn, can } from "@/lib/rbac";
 import { isValidSlug, slugify } from "@/lib/slug";
 import { requireUser } from "../auth/session";
 import { checkSource, listRevisionsFor, prepareHast, writeRevision } from "../content";
-import { getDb } from "../db";
+import { getDb, platform } from "../db";
+import { removeMediaByShortId } from "../media-internal";
 import { posts, postRevisions, postTags, tags } from "../db/schema";
+import { purgeComments } from "../comments";
 import { FEED_PATHS, revalidateContent } from "../revalidate";
 import { act, UserError } from "./_util";
 
@@ -29,6 +31,11 @@ export type PostInput = {
   intent: "autosave" | "save" | "publish" | "unpublish";
   /** epoch ms; in the future → scheduled */
   publishAt?: number | null;
+  /** Phase 2 */
+  commentsEnabled?: boolean;
+  /** Browser-generated OG card (media short id) + key (title|site) it was drawn for. */
+  ogAuto?: string | null;
+  ogAutoKey?: string | null;
 };
 
 export type SavedPost = {
@@ -131,6 +138,9 @@ export async function savePost(input: PostInput) {
       seoDescription: input.seoDescription?.slice(0, 400) || null,
       ogImage: input.ogImage?.slice(0, 500) || null,
       cover: input.cover?.slice(0, 500) || null,
+      commentsEnabled: input.commentsEnabled ?? existing?.commentsEnabled ?? true,
+      ogAuto: input.ogAuto === undefined ? existing?.ogAuto ?? null : input.ogAuto && /^[a-z0-9]{6,16}$/.test(input.ogAuto) ? input.ogAuto : null,
+      ogAutoKey: input.ogAutoKey === undefined ? existing?.ogAutoKey ?? null : input.ogAutoKey?.slice(0, 300) || null,
       visibility: input.visibility,
       status,
       publishedAt,
@@ -147,6 +157,11 @@ export async function savePost(input: PostInput) {
       existing = undefined;
     }
     await syncTags(id, input.tags);
+    // a new auto OG card replaces the previous one (still referenced nowhere else)
+    if (existing?.ogAuto && values.ogAuto !== existing.ogAuto && existing.ogAuto !== values.ogImage && existing.ogAuto !== values.cover) {
+      const old = existing.ogAuto;
+      platform.waitUntil(removeMediaByShortId(old).catch((e) => console.error("[og] cleanup", e)));
+    }
 
     const kind = input.intent === "publish" ? "publish" : input.intent === "autosave" ? "autosave" : "manual";
     const version = await writeRevision({ entityType: "post", entityId: id, title, source: input.source, hast, kind, authorId: user.id });
@@ -155,6 +170,7 @@ export async function savePost(input: PostInput) {
     const isLive = status === "published";
     if (wasLive || isLive) {
       revalidateContent([`/posts/${slug}`, existing ? `/posts/${existing.slug}` : "", ...FEED_PATHS].filter(Boolean));
+      purgeComments(id);
     }
     return { id, slug, status, version, updatedAt: now, liveUpdated: wasLive || isLive };
   });
@@ -222,11 +238,18 @@ export async function bulkSetStatus(ids: number[], status: "draft" | "published"
     for (const p of rows) {
       if (!canOn(user, "publish", p.authorId)) throw new UserError("部分文章沒有發布權限");
     }
+    if (!["draft", "published"].includes(status)) throw new UserError("狀態不正確");
     const now = Date.now();
+    let changed = 0;
     for (const p of rows) {
+      if (p.status === status) continue;
       await db.update(posts).set({ status, publishedAt: status === "published" ? p.publishedAt ?? now : p.publishedAt, updatedAt: now }).where(eq(posts.id, p.id));
+      changed++;
     }
-    revalidateContent(FEED_PATHS);
-    return null;
+    if (changed) {
+      revalidateContent([...rows.map((p) => `/posts/${p.slug}`), ...FEED_PATHS]);
+      for (const p of rows) purgeComments(p.id);
+    }
+    return { changed };
   });
 }

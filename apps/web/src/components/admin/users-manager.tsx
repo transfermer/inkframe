@@ -77,7 +77,7 @@ export function UsersManager({ users, meId }: { users: U[]; meId: string }) {
           <table className="tbl" style={{ marginTop: 8 }}>
             <tbody>
               {ROLES.map((r) => (
-                <tr key={r}><td style={{ whiteSpace: "nowrap" }}><b>{t.admin.roles[r]}</b></td><td className="mono" style={{ fontSize: 11, textTransform: "none" }}>{ROLE_PERMISSIONS[r].join(" · ")}</td></tr>
+                <tr key={r}><td style={{ whiteSpace: "nowrap" }}><b>{t.admin.roles[r]}</b></td><td className="mono" style={{ fontSize: 11, textTransform: "none" }}>{ROLE_PERMISSIONS[r].join(" · ") || "僅留言與通知（無後台權限）"}</td></tr>
               ))}
             </tbody>
           </table>

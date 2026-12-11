@@ -8,5 +8,8 @@ export async function POST(req: NextRequest) {
   const origin = req.headers.get("origin");
   if (origin && new URL(origin).host !== req.headers.get("host")) return new NextResponse("Forbidden", { status: 403 });
   await destroyCurrentSession();
-  return NextResponse.redirect(new URL("/login", req.url), { status: 303 });
+  const form = await req.formData().catch(() => null);
+  const next = String(form?.get("next") ?? "");
+  const dest = next.startsWith("/") && !next.startsWith("//") ? next : "/login";
+  return NextResponse.redirect(new URL(dest, req.url), { status: 303 });
 }

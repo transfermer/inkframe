@@ -1,5 +1,6 @@
 import { Dot, LinkButton, Tag } from "@inkframe/ui";
 import { and, desc, eq, inArray, like, sql, type SQL } from "drizzle-orm";
+import { PostsBulkBar } from "@/components/admin/posts-bulk";
 import { Top } from "@/components/admin/top";
 import { t } from "@/i18n/zh-Hant";
 import { fmtDate } from "@/lib/format";
@@ -76,13 +77,15 @@ export default async function PostsList({ searchParams }: { searchParams: SP }) 
             <button className="btn sm" type="submit">篩選</button>
           </form>
         </div>
+        <PostsBulkBar />
         <table className="tbl">
           <thead>
-            <tr><th style={{ width: "46%" }}>標題</th><th>狀態</th><th>分類 / 標籤</th><th>作者</th><th>更新</th></tr>
+            <tr><th style={{ width: 32 }}><input type="checkbox" className="chk" data-all aria-label="全選" /></th><th style={{ width: "46%" }}>標題</th><th>狀態</th><th>分類 / 標籤</th><th>作者</th><th>更新</th></tr>
           </thead>
           <tbody>
             {rows.map((p) => (
               <tr key={p.id}>
+                <td><input type="checkbox" className="chk" name="pid" value={p.id} aria-label={`選取 ${p.title}`} /></td>
                 <td>
                   <a className="t" href={`/admin/posts/${p.id}`}>{p.title}</a>
                   <div className="mono muted" style={{ marginTop: 4 }}>/posts/{p.slug}</div>
@@ -102,7 +105,7 @@ export default async function PostsList({ searchParams }: { searchParams: SP }) 
                 <td className="mono">{fmtDate(p.status === "published" ? p.publishedAt : p.updatedAt, "full", settings.site.timezone)}</td>
               </tr>
             ))}
-            {!rows.length ? <tr><td colSpan={5} className="muted">沒有符合條件的文章</td></tr> : null}
+            {!rows.length ? <tr><td colSpan={6} className="muted">沒有符合條件的文章</td></tr> : null}
           </tbody>
         </table>
         <div className="pager mono">

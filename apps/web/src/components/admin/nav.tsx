@@ -4,9 +4,16 @@ import { Logo } from "@inkframe/ui";
 import { usePathname } from "next/navigation";
 import { t } from "@/i18n/zh-Hant";
 
-type Item = { href?: string; label: string; count?: number; soon?: boolean; perm?: boolean };
+type Item = { href?: string; label: string; count?: number; badge?: number; soon?: boolean; perm?: boolean };
 
-export function AdminNav({ counts, user, canUsers, canSettings }: { counts: { posts: number; pages: number; media: number }; user: { name: string; role: string }; canUsers: boolean; canSettings: boolean }) {
+export function AdminNav({ counts, user, canUsers, canSettings, canComments, canSecurity }: {
+  counts: { posts: number; pages: number; media: number; pending: number; unread: number };
+  user: { name: string; role: string };
+  canUsers: boolean;
+  canSettings: boolean;
+  canComments: boolean;
+  canSecurity: boolean;
+}) {
   const path = usePathname();
   const n = t.admin.nav;
   const groups: { title: string; items: Item[] }[] = [
@@ -21,12 +28,20 @@ export function AdminNav({ counts, user, canUsers, canSettings }: { counts: { po
         { href: "/admin/taxonomy", label: n.taxonomy },
       ],
     },
-    { title: t.admin.groups.interact, items: [{ label: n.comments, soon: true }, { label: n.links, soon: true }, { label: n.subscribers, soon: true }] },
+    {
+      title: t.admin.groups.interact,
+      items: [
+        { href: "/admin/comments", label: n.comments, badge: counts.pending, perm: canComments },
+        { href: "/admin/notifications", label: n.notifications, badge: counts.unread },
+        { label: n.links, soon: true },
+        { label: n.subscribers, soon: true },
+      ],
+    },
     {
       title: t.admin.groups.system,
       items: [
         { label: n.analytics, soon: true },
-        { label: n.security, soon: true },
+        { href: "/admin/security", label: n.security, perm: canSecurity },
         { label: n.audit, soon: true },
         { label: n.diagnostics, soon: true },
         { href: "/admin/users", label: n.users, perm: canUsers },
@@ -51,7 +66,7 @@ export function AdminNav({ counts, user, canUsers, canSettings }: { counts: { po
             ) : (
               <a key={it.label} href={it.href} className={`it${isOn(it.href) ? " on" : ""}`}>
                 <span>{it.label}</span>
-                {it.count != null ? <b>{it.count}</b> : null}
+                {it.badge ? <span className="nav-badge" aria-label={`${it.badge} 則未處理`}>{it.badge}</span> : it.count != null ? <b>{it.count}</b> : null}
               </a>
             ),
           )}

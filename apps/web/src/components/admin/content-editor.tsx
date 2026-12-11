@@ -9,6 +9,7 @@ import { seoScore } from "@/lib/seo";
 import { slugify } from "@/lib/slug";
 import { savePost, getRevisions, getRevisionSource, restoreRevision, deletePost } from "@/server/actions/posts";
 import { savePage, restorePageRevision, deletePage } from "@/server/actions/pages";
+import { uploadMedia } from "@/server/actions/media";
 import { MediaPicker, type PickResult } from "./media-picker";
 
 const MdxPane = dynamic(() => import("./mdx-pane"), {
@@ -39,6 +40,9 @@ export type EditorInitial = {
   showInNav?: boolean;
   navOrder?: number;
   updatedAt?: number | null;
+  commentsEnabled?: boolean;
+  ogAuto?: string | null;
+  ogAutoKey?: string | null;
 };
 
 type Props = {
@@ -48,6 +52,8 @@ type Props = {
   revisions: Rev[];
   canPublish: boolean;
   canDelete: boolean;
+  /** Browser OG card generation (posts): site title + host for the card; skipped without upload permission. */
+  og?: { site: string; host: string; canUpload: boolean };
 };
 
 const toLocalInput = (ms: number | null) => {
@@ -71,7 +77,7 @@ function catTree(cats: Cat[]) {
   return out;
 }
 
-export function ContentEditor({ kind, initial, categories = [], revisions: initialRevs, canPublish, canDelete }: Props) {
+export function ContentEditor({ kind, initial, categories = [], revisions: initialRevs, canPublish, canDelete, og }: Props) {
   const e = t.admin.editor;
   const editorRef = useRef<MDXEditorMethods | null>(null);
   const [id, setId] = useState(initial.id);
@@ -93,6 +99,9 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
   const [cover, setCover] = useState(initial.cover ?? "");
   const [showInNav, setShowInNav] = useState(!!initial.showInNav);
   const [navOrder, setNavOrder] = useState(initial.navOrder ?? 0);
+  const [commentsEnabled, setCommentsEnabled] = useState(initial.commentsEnabled ?? true);
+  const [ogAuto, setOgAuto] = useState(initial.ogAuto ?? null);
+  const [ogAutoKey, setOgAutoKey] = useState(initial.ogAutoKey ?? null);
   const [revs, setRevs] = useState<Rev[]>(initialRevs);
   const [dirty, setDirty] = useState(false);
   const [liveDirty, setLiveDirty] = useState(false);
@@ -128,24 +137,48 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
         const compiled = await compileContent(md, compileType);
         const hast = JSON.stringify(compiled.hast);
         const publishMs = publishAt ? new Date(publishAt).getTime() : null;
+        // OG card drawn in the browser when no explicit OG image is set and the title changed.
+        let ogPatch: { ogAuto?: string | null; ogAutoKey?: string | null } = {};
+        let ogNote: string | null = null;
+        if (kind === "post" && og?.canUpload && intent !== "autosave" && intent !== "unpublish" && !ogImage.trim()) {
+          const { ogKey, renderOgCard, ogUploadForm } = await import("@/lib/client/og");
+          const key = ogKey(title.trim() || "未命名", og.site);
+          if (key !== ogAutoKey || !ogAuto) {
+            try {
+              const day = new Date().toISOString().slice(0, 10);
+              const blob = await renderOgCard({ title, site: og.site, host: day, meta: `${og.host} / 閱讀 ${compiled.readingMinutes} 分鐘` });
+              const up = await uploadMedia(ogUploadForm(blob, slug || slugify(title), title.trim() || "未命名"));
+              if (up.ok) ogPatch = { ogAuto: up.data.shortId, ogAutoKey: key };
+              else ogNote = `OG 圖片未產生：${up.error}`;
+            } catch (err) {
+              ogNote = `OG 圖片未產生：${err instanceof Error ? err.message : "未知錯誤"}`;
+            }
+          }
+        }
         const common = {
           id, title, slug: slug || slugify(title), source: md, hast,
           excerpt: excerpt || compiled.excerpt, seoTitle, seoDescription, ogImage, visibility, intent,
         };
         const res =
           kind === "post"
-            ? await savePost({ ...common, format: format as "md" | "mdx", readingMinutes: compiled.readingMinutes, categoryId, tags, cover, publishAt: publishMs })
+            ? await savePost({ ...common, format: format as "md" | "mdx", readingMinutes: compiled.readingMinutes, categoryId, tags, cover, publishAt: publishMs, commentsEnabled, ...ogPatch })
             : await savePage({ ...common, type: format as "mdx" | "markdown" | "html", showInNav, navOrder });
         if (!res.ok) {
           setMsg({ tone: "err", text: res.error });
           return;
         }
         const d = res.data;
+        if (ogPatch.ogAuto) {
+          setOgAuto(ogPatch.ogAuto);
+          setOgAutoKey(ogPatch.ogAutoKey ?? null);
+        }
         if (!id) {
           setId(d.id);
           window.history.replaceState(null, "", `/admin/${kind}s/${d.id}`);
         }
         setSlug(d.slug);
+        // once saved, the URL no longer follows title edits (avoids silently moving a live post)
+        setSlugTouched(true);
         setStatus(d.status);
         setSavedAt(d.updatedAt);
         setDirty(false);
@@ -153,6 +186,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
         else if (d.status !== "draft") setLiveDirty(true);
         if (intent === "publish") setMsg({ tone: "ok", text: d.status === "scheduled" ? "已排程，時間到時自動發布並重新生成頁面。" : "已發布，公開頁面已標記重新生成。" });
         if (intent === "unpublish") setMsg({ tone: "ok", text: "已取消發布。" });
+        if (ogNote) setMsg({ tone: "err", text: ogNote });
         const r = await getRevisions(kind, d.id);
         if (r.ok) setRevs(r.data);
       } catch (err) {
@@ -162,7 +196,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
         setSaving(false);
       }
     },
-    [categoryId, compileType, cover, currentSource, excerpt, format, id, kind, navOrder, ogImage, publishAt, seoDescription, seoTitle, showInNav, slug, tags, title, visibility],
+    [categoryId, commentsEnabled, compileType, cover, currentSource, excerpt, format, id, kind, navOrder, og, ogAuto, ogAutoKey, ogImage, publishAt, seoDescription, seoTitle, showInNav, slug, tags, title, visibility],
   );
 
   // Autosave every 20 s while dirty.
@@ -194,8 +228,8 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
   }, [doSave, dirty, status, canPublish]);
 
   const seo = useMemo(
-    () => seoScore({ title, seoTitle, description: seoDescription || excerpt, slug, source, hasOg: !!(ogImage || cover) }),
-    [title, seoTitle, seoDescription, excerpt, slug, source, ogImage, cover],
+    () => seoScore({ title, seoTitle, description: seoDescription || excerpt, slug, source, hasOg: !!(ogImage || cover || ogAuto || og?.canUpload) }),
+    [title, seoTitle, seoDescription, excerpt, slug, source, ogImage, cover, ogAuto, og],
   );
 
   const pickImage = useCallback(() => new Promise<PickResult | null>((resolve) => setPicker(() => resolve)), []);
@@ -315,6 +349,9 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
                 : [<option key="mdx" value="mdx">MDX</option>, <option key="markdown" value="markdown">Markdown</option>, <option key="html" value="html">HTML</option>]}
             </select>
           </label>
+          {kind === "post" ? (
+            <label className="fld"><span>留言</span><input type="checkbox" checked={commentsEnabled} onChange={(ev) => { setCommentsEnabled(ev.target.checked); touch(); }} style={{ flex: "none" }} aria-label="開放留言" /><span className="muted" style={{ fontSize: 13 }}>{commentsEnabled ? "開放" : "關閉"}</span></label>
+          ) : null}
           {kind === "page" ? (
             <label className="fld"><span>導覽列</span><input type="checkbox" checked={showInNav} onChange={(ev) => { setShowInNav(ev.target.checked); touch(); }} style={{ flex: "none" }} /><input type="number" value={navOrder} onChange={(ev) => { setNavOrder(Number(ev.target.value)); touch(); }} aria-label="排序" style={{ width: 60 }} /></label>
           ) : null}
@@ -393,6 +430,11 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
             <input className="input" value={ogImage} placeholder="媒體短碼或網址" onChange={(ev) => { setOgImage(ev.target.value); touch(); }} />
             <Button small type="button" onClick={async () => { const p = await pickImage(); if (p) { setOgImage(p.shortId); touch(); } }}>選</Button>
           </div>
+          {kind === "post" && !ogImage.trim() ? (
+            <p className="help">
+              {ogAuto ? <>自動 OG 圖片：<a href={`/m/${ogAuto}`} target="_blank" rel="noreferrer" className="mono">{ogAuto}</a>（標題變更後儲存會重新產生）</> : og?.canUpload ? "留空時，儲存／發布會在瀏覽器自動產生 OG 圖片。" : null}
+            </p>
+          ) : null}
           {kind === "post" ? (
             <>
               <label className="lbl">{e.cover}</label>

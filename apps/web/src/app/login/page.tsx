@@ -5,6 +5,7 @@ import { LoginPanel } from "@/components/login-panel";
 import { getCurrentUser } from "@/server/auth/session";
 import { hasAnyUser } from "@/server/auth/setup";
 import { getEnv } from "@/server/db";
+import { guard } from "@/server/security";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "登入", robots: { index: false } };
@@ -18,6 +19,12 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const g = await guard("/login");
+  if (!g.ok) {
+    return (
+      <div className="auth"><div className="card"><Logo /><h1>無法登入</h1><div className="err">你的連線已被封鎖。</div></div></div>
+    );
+  }
   if (await getCurrentUser()) redirect("/admin");
   if (!(await hasAnyUser())) redirect("/setup");
   const env = await getEnv();

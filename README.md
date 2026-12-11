@@ -96,7 +96,8 @@ npx wrangler secret put SETUP_TOKEN            # 至少 12 字元的隨機字串
 npx wrangler secret put CRON_SECRET            # 排程發布用
 npx wrangler secret put GITHUB_STORAGE_TOKEN   # 媒體儲存（見下方權限）
 npx wrangler secret put GITHUB_CLIENT_ID       # （選用）GitHub 登入
-npx wrangler secret put GITHUB_CLIENT_SECRET   # （選用）GitHub 登入
+npx wrangler secret put GITHUB_CLIENT_SECRET   # （選用）GitHub 登入（後台 + 留言訪客註冊）
+npx wrangler secret put POW_SECRET             # （建議）≥ 32 字元；PoW 驗證碼 HMAC 與 IP 雜湊用。未設定時自動產生並存於 D1 settings（_secret）
 
 # 5) 建立資料表
 npx wrangler d1 migrations apply DB --remote
@@ -168,12 +169,25 @@ Homepage `https://<網域>`，Callback `https://<網域>/auth/github/callback`�
 
 | 角色 | 權限 |
 | --- | --- |
-| 管理員 admin | 全部，包含使用者與設定 |
-| 編輯 editor | 所有文章（含他人）的編輯/發布/刪除、頁面、分類標籤、媒體管理、重新生成全站 |
+| 管理員 admin | 全部，包含使用者、設定、安全與封鎖 |
+| 編輯 editor | 所有文章（含他人）的編輯/發布/刪除、頁面、分類標籤、媒體管理、重新生成全站、評論審核 |
 | 作者 author | 自己的文章：建立、編輯、發布、刪除；上傳媒體 |
 | 投稿者 contributor | 建立與編輯自己的草稿，不能發布 |
+| 訪客 guest | 以 GitHub 註冊的留言者：留言、按讚、站內通知（`/me`），無後台權限 |
 
 權限表在 `apps/web/src/lib/rbac.ts`，每個 Server Action 都會檢查。
+
+## 評論、反垃圾與通知（Phase 2）
+
+- **訪客留言**：暱稱 + Email（只存 `sha256(email)`，不存原文、不寄信）；或「GitHub 登入」註冊為 `guest` 角色（不能進後台，管理員可在「使用者與權限」升級）。未設定 GitHub OAuth 時按鈕自動隱藏。
+- **文章頁仍是靜態**：留言區是 client island，捲動到附近才讀取 `GET /api/c/<postId>`（與文章頁相同的 ISR 快取，命中時不查資料庫）；核准 / 刪除 / 按讚 / 自動核准的新留言只 `revalidatePath('/api/c/<id>')`，**不會**重新生成文章 HTML。
+- **巢狀 3 層**、Markdown 子集（先全部跳脫再產生白名單標籤，只允許 http(s) 連結，`rel="nofollow ugc"`），按讚以 cookie + HMAC(IP) 雙重去重；每篇文章可在編輯器「發布」面板關閉留言，全站開關在「安全與封鎖」。
+- **審核佇列**（後台「評論」）：核准 / 垃圾 / 刪除（有回覆時保留「此留言已刪除」佔位）、批次操作、「信任作者」後自動核准、一鍵封鎖 IP。審核模式：全部審核 / 曾通過者免審 / 不審核。
+- **自建 PoW 驗證碼**：`POST /api/pow` 發出 HMAC 簽章挑戰（含到期、文章範圍、發出時間）；瀏覽器在 Web Worker 以 WebCrypto SHA-256 求解；伺服器只做 1 次 HMAC + 1 次 SHA-256，並寫入 `pow_used` 保證單次使用。難度依頻率、可疑 UA、WAF「提高難度」規則自動加碼。
+- **其他防線**：蜜罐欄位、最短填寫時間（以挑戰發出時間計）、關鍵字（可用 `/正規式/`）→ 標為垃圾、連結數上限、留言 / 按讚 / 挑戰的頻率限制。
+- **封鎖與 WAF**（後台「安全與封鎖」）：IP / CIDR（IPv4 / IPv6、可設期限）、規則（UA / 路徑 / 國家 `CF-IPCountry` / IP × 包含 / 等於 / 開頭 / 正規式 → 封鎖或提高難度）、最近攔截事件（依保留天數由排程每小時清理）。**只套用在動態路徑**（留言、按讚、PoW、GitHub 登入、/login、所有 Server Actions），讀者頁面不增加任何查詢。設定以 isolate 記憶體快照（30 秒）讀取，其他 isolate 最多延遲 30 秒生效。管理員永遠不會被封鎖。
+- **站內通知**：新留言待審（通知所有具 `comments.moderate` 的人）、回覆已註冊使用者的留言、審核結果。後台側欄顯示未讀數；訪客帳號在 `/me` 查看。Email / WebPush 通道預留 `NotificationChannel` 介面（`src/server/notify.ts`），本版未啟用。
+- **OG 圖片**：文章未指定 OG 圖片時，儲存 / 發布會在瀏覽器以 Canvas 繪製 1200×630 卡片（標題 + 站名、站內字型），透過既有媒體流程上傳並作為 `og:image`；標題變更才重畫，舊卡片自動刪除。
 
 ## 安全基線（Phase 1）
 
@@ -182,7 +196,8 @@ Homepage `https://<網域>`，Callback `https://<網域>/auth/github/callback`�
 - 速率限制：`/setup`、通行金鑰登入、GitHub callback（D1 或 KV 計數器）
 - 內容淨化：瀏覽器編譯後淨化一次，**伺服器寫入前再淨化一次**（不信任客戶端）
 - 媒體：拒收 SVG；回應附 `Content-Security-Policy: sandbox`
-- 完整 WAF / IP 封鎖 / PoW 驗證碼屬於 Phase 2
+- 完整 WAF / IP 封鎖 / PoW 驗證碼：見上方 Phase 2
+- Node / Docker：IP 取自 `x-real-ip` / `x-forwarded-for`，請放在會覆寫這些標頭的反向代理之後
 
 ## 指令
 
@@ -200,6 +215,7 @@ Homepage `https://<網域>`，Callback `https://<網域>/auth/github/callback`�
 
 ## Roadmap
 
-- **Phase 1（本版）**：資料模型、後台（文章/頁面/分類標籤/媒體/使用者/設定/帳號）、MDX 編輯器、版本、儲存轉接、前台與 SEO、RBAC、安全基線
-- **Phase 2**：評論與審核、WAF / IP 封鎖 / PoW、中文全文搜尋（Intl.Segmenter + FTS5）、訂閱（RSS/Email）、通知、稽核紀錄
+- **Phase 1**：資料模型、後台（文章/頁面/分類標籤/媒體/使用者/設定/帳號）、MDX 編輯器、版本、儲存轉接、前台與 SEO、RBAC、安全基線
+- **Phase 2（本版）**：評論與審核、WAF / IP 封鎖 / PoW、站內通知、批次狀態、瀏覽器 OG 圖片
+- **之後**：中文全文搜尋（Intl.Segmenter + FTS5）、訂閱（RSS/Email）、Email / WebPush 通知、稽核紀錄
 - **Phase 3**：作品集（GitHub 同步）、相簿、拖放頁面建構器、友鏈健康檢查、統計報表

@@ -8,3 +8,5 @@ GITHUB_CLIENT_SECRET=
 GITHUB_STORAGE_TOKEN=
 # github (default) | s3 | d1 (blobs in D1, handy for local dev)
 STORAGE_DRIVER=d1
+# Phase 2: HMAC key for PoW captcha + hashed IPs (>= 32 chars). Optional: generated + stored in D1 when absent.
+POW_SECRET=change-me-pow-secret-at-least-32-chars

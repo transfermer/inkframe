@@ -1,6 +1,7 @@
 import { Tag } from "@inkframe/ui";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CommentsIsland } from "@/components/comments/island";
 import { SiteHeader } from "@/components/site";
 import { t } from "@/i18n/zh-Hant";
 import { fmtDate } from "@/lib/format";
@@ -23,7 +24,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = post.seoTitle || post.title;
   const description = post.seoDescription || post.excerpt || s.site.description;
   const url = `${base}/posts/${post.slug}`;
-  const image = abs(base, post.ogImage || post.cover);
+  // og:image: explicit > browser-generated card > cover
+  const image = abs(base, post.ogImage || post.ogAuto || post.cover);
   return {
     title,
     description,
@@ -55,7 +57,7 @@ export default async function PostPage({ params }: Props) {
     dateModified: new Date(post.updatedAt).toISOString(),
     mainEntityOfPage: url,
     url,
-    image: abs(base, post.ogImage || post.cover),
+    image: abs(base, post.ogImage || post.ogAuto || post.cover),
     author: post.author ? { "@type": "Person", name: post.author, url: post.authorGithub ? `https://github.com/${post.authorGithub}` : undefined } : undefined,
     publisher: { "@type": "Organization", name: settings.site.title },
     keywords: post.tags.map((x) => x.name).join(", ") || undefined,
@@ -96,6 +98,7 @@ export default async function PostPage({ params }: Props) {
             </div>
           </div>
         </article>
+        <CommentsIsland postId={post.id} enabled={post.commentsEnabled && settings.comments.enabled} tz={tz} />
       </main>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
     </>
