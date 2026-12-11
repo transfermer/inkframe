@@ -49,7 +49,7 @@ export function TaxonomyManager({ cats, tags }: { cats: Cat[]; tags: Tg[] }) {
                 <td className="mono">{c.count}</td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   <button className="lnk" onClick={() => setEdit(c)}>編輯</button>{" "}
-                  <button className="lnk" onClick={() => confirm(`刪除分類「${c.name}」？文章會變成未分類。`) && run(() => deleteCategory(c.id))}>刪除</button>
+                  <button className="lnk" onClick={() => confirm(`刪除分類「${c.name}」？文章會變成未分類（可從回收桶還原）。`) && run(() => deleteCategory(c.id))}>刪除</button>
                 </td>
               </tr>
             ))}
@@ -117,7 +117,7 @@ export function TaxonomyManager({ cats, tags }: { cats: Cat[]; tags: Tg[] }) {
                 <td className="mono">{tg.count}</td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   <button className="lnk" onClick={() => { const n = prompt("重新命名標籤", tg.name); if (n) run(() => saveTag({ id: tg.id, name: n, slug: tg.slug })); }}>改名</button>{" "}
-                  <button className="lnk" onClick={() => confirm(`刪除標籤「${tg.name}」？`) && run(() => deleteTag(tg.id))}>刪除</button>
+                  <button className="lnk" onClick={() => confirm(`刪除標籤「${tg.name}」？（可從回收桶還原）`) && run(() => deleteTag(tg.id))}>刪除</button>
                 </td>
               </tr>
             ))}

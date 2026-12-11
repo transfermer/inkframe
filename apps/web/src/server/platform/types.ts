@@ -18,6 +18,15 @@ export type AppEnv = {
   LOCAL_STORAGE_DIR?: string;
   /** HMAC key for PoW challenges + hashed IPs (≥ 32 chars). Falls back to a generated key stored in D1. */
   POW_SECRET?: string;
+  /** Phase 3: optional token for the works ↔ GitHub repo sync (raises the 60 req/h limit). */
+  GITHUB_SYNC_TOKEN?: string;
+  /** Phase 3b: email via Resend. Both required to send; otherwise subscriptions are hidden. */
+  RESEND_API_KEY?: string;
+  RESEND_FROM?: string;
+  /** Tests only: API base overrides + allow outbound fetches to private addresses. */
+  GITHUB_API_BASE?: string;
+  RESEND_API_BASE?: string;
+  INKFRAME_ALLOW_PRIVATE_FETCH?: string;
 };
 
 export interface KVLike {

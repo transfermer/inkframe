@@ -18,7 +18,7 @@ export default async function MediaPage() {
       <Top crumb={t.admin.nav.media}><span className="mono muted">{rows.length} 個項目</span></Top>
       <div className="adm-body">
         <h1>{t.admin.nav.media}</h1>
-        {can(user.role, "media.upload") ? <MediaLibrary initial={rows} driver={resolveDriver(settings.storage, env)} /> : <div className="err">投稿者無法上傳媒體。</div>}
+        {can(user.role, "media.upload") ? <MediaLibrary initial={rows} driver={resolveDriver(settings.storage, env)} keepGps={settings.photos.keepGps} /> : <div className="err">投稿者無法上傳媒體。</div>}
       </div>
     </>
   );

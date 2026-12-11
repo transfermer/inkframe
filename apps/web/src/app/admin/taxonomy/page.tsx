@@ -12,7 +12,7 @@ export default async function TaxonomyPage() {
   const db = await getDb();
   const [cats, tags] = await Promise.all([
     db.all<{ id: number; name: string; slug: string; parentId: number | null; description: string | null; sort: number; count: number }>(
-      sql`SELECT c.id, c.name, c.slug, c.parent_id AS parentId, c.description, c.sort, (SELECT count(*) FROM posts p WHERE p.category_id = c.id) AS count FROM categories c`,
+      sql`SELECT c.id, c.name, c.slug, c.parent_id AS parentId, c.description, c.sort, (SELECT count(*) FROM posts p WHERE p.category_id = c.id AND p.deleted_at IS NULL) AS count FROM categories c`,
     ),
     db.all<{ id: number; name: string; slug: string; count: number }>(
       sql`SELECT t.id, t.name, t.slug, (SELECT count(*) FROM post_tags pt WHERE pt.tag_id = t.id) AS count FROM tags t ORDER BY t.name`,

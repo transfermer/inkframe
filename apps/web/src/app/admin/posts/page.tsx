@@ -1,5 +1,5 @@
 import { Dot, LinkButton, Tag } from "@inkframe/ui";
-import { and, desc, eq, inArray, like, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, sql, type SQL } from "drizzle-orm";
 import { PostsBulkBar } from "@/components/admin/posts-bulk";
 import { Top } from "@/components/admin/top";
 import { t } from "@/i18n/zh-Hant";
@@ -16,7 +16,7 @@ export default async function PostsList({ searchParams }: { searchParams: SP }) 
   const user = await requireUserPage();
   const sp = await searchParams;
   const db = await getDb();
-  const where: SQL[] = [];
+  const where: SQL[] = [isNull(posts.deletedAt)];
   if (sp.status && ["draft", "published", "scheduled"].includes(sp.status)) where.push(eq(posts.status, sp.status as "draft"));
   if (sp.category) where.push(eq(posts.categoryId, Number(sp.category)));
   if (sp.tag) where.push(sql`${posts.id} IN (SELECT post_id FROM post_tags WHERE tag_id = ${Number(sp.tag)})`);

@@ -34,7 +34,7 @@ export function CommentsManager({ rows, tz, canBan }: { rows: AdminComment[]; tz
       router.refresh();
     });
   const bulk = (action: "approve" | "spam" | "delete") => {
-    if (action === "delete" && !confirm(`刪除 ${sel.size} 則留言？此動作無法復原。`)) return;
+    if (action === "delete" && !confirm(`刪除 ${sel.size} 則留言？沒有回覆的留言會移至回收桶。`)) return;
     run(() => moderateComments([...sel], action), `已處理 ${sel.size} 則留言`);
   };
 

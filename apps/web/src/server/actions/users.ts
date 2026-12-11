@@ -6,6 +6,7 @@ import { shortId } from "../auth/crypto";
 import { requirePermission, requireUser } from "../auth/session";
 import { getDb } from "../db";
 import { sessions, users } from "../db/schema";
+import { audit } from "../audit";
 import { act, UserError } from "./_util";
 
 export async function inviteUser(input: { githubLogin: string; role: Role; name?: string }) {
@@ -17,7 +18,9 @@ export async function inviteUser(input: { githubLogin: string; role: Role; name?
     const db = await getDb();
     const dup = await db.select({ id: users.id }).from(users).where(eq(users.githubLogin, login)).get();
     if (dup) throw new UserError("此 GitHub 帳號已在名單中");
-    await db.insert(users).values({ id: `u_${shortId(12)}`, name: input.name?.trim() || login, githubLogin: login, role: input.role, status: "invited", createdAt: Date.now() });
+    const id = `u_${shortId(12)}`;
+    await db.insert(users).values({ id, name: input.name?.trim() || login, githubLogin: login, role: input.role, status: "invited", createdAt: Date.now() });
+    await audit({ action: "user.invite", entityType: "user", entityId: id, label: `@${login}`, after: { role: input.role, status: "invited" } });
     return null;
   });
 }
@@ -41,6 +44,7 @@ export async function setUserRole(userId: string, role: Role) {
     if (!u) throw new UserError("找不到使用者");
     if (u.role === "admin" && role !== "admin") await assertNotLastAdmin(userId);
     await db.update(users).set({ role }).where(eq(users.id, userId));
+    await audit({ action: "user.role", entityType: "user", entityId: userId, label: u.name, before: { role: u.role }, after: { role } });
     return null;
   });
 }
@@ -55,6 +59,7 @@ export async function setUserStatus(userId: string, status: "active" | "disabled
     if (u.role === "admin" && status === "disabled") await assertNotLastAdmin(userId);
     await db.update(users).set({ status }).where(eq(users.id, userId));
     if (status === "disabled") await db.delete(sessions).where(eq(sessions.userId, userId));
+    await audit({ action: "user.status", entityType: "user", entityId: userId, label: u.name, before: { status: u.status }, after: { status } });
     return null;
   });
 }
@@ -63,7 +68,9 @@ export async function deleteInvite(userId: string) {
   return act(async () => {
     await requirePermission("users.manage");
     const db = await getDb();
+    const u = await db.select().from(users).where(and(eq(users.id, userId), eq(users.status, "invited"))).get();
     await db.delete(users).where(and(eq(users.id, userId), eq(users.status, "invited")));
+    if (u) await audit({ action: "user.delete", entityType: "user", entityId: userId, label: u.githubLogin ? `@${u.githubLogin}` : u.name, summary: "刪除邀請" });
     return null;
   });
 }
@@ -76,6 +83,7 @@ export async function revokeSession(sessionId: string) {
     if (!s) return null;
     if (s.userId !== me.id && me.role !== "admin") throw new UserError("權限不足");
     await db.delete(sessions).where(eq(sessions.id, sessionId));
+    await audit({ action: "session.revoke", entityType: "session", entityId: s.userId, summary: `${s.method ?? ""} ${s.userAgent?.slice(0, 60) ?? ""}` });
     return null;
   });
 }
@@ -86,6 +94,7 @@ export async function revokeUserSessions(userId: string) {
     if (me.id !== userId && me.role !== "admin") throw new UserError("權限不足");
     const db = await getDb();
     await db.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.id, me.sessionId)));
+    await audit({ action: "session.revoke", entityType: "session", entityId: userId, summary: "撤銷其他所有工作階段" });
     return null;
   });
 }
@@ -94,7 +103,9 @@ export async function updateProfile(input: { name: string; email?: string }) {
   return act(async () => {
     const me = await requireUser();
     const db = await getDb();
-    await db.update(users).set({ name: input.name.trim().slice(0, 60) || me.name, email: input.email?.trim().slice(0, 120) || null }).where(eq(users.id, me.id));
+    const next = { name: input.name.trim().slice(0, 60) || me.name, email: input.email?.trim().slice(0, 120) || null };
+    await db.update(users).set(next).where(eq(users.id, me.id));
+    await audit({ action: "user.update", entityType: "user", entityId: me.id, label: next.name, before: { name: me.name, email: me.email }, after: next });
     return null;
   });
 }

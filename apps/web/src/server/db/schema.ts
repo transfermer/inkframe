@@ -116,6 +116,8 @@ export const posts = sqliteTable(
     /** Phase 2: browser-generated OG card (media short id) + the title/site key it was drawn from. */
     ogAuto: text("og_auto"),
     ogAutoKey: text("og_auto_key"),
+    /** Phase 3: recycle bin (soft delete). Non-null = in 回收桶; status is forced to draft meanwhile. */
+    deletedAt: integer("deleted_at"),
   },
   (t) => [
     uniqueIndex("posts_slug_uq").on(t.slug),
@@ -129,9 +131,11 @@ export const pages = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     ...contentColumns,
-    type: text("type", { enum: ["mdx", "markdown", "html"] }).notNull().default("mdx"),
+    type: text("type", { enum: ["mdx", "markdown", "html", "blocks"] }).notNull().default("mdx"),
     showInNav: integer("show_in_nav", { mode: "boolean" }).notNull().default(false),
     navOrder: integer("nav_order").notNull().default(0),
+    /** Phase 3: recycle bin (soft delete). */
+    deletedAt: integer("deleted_at"),
   },
   (t) => [uniqueIndex("pages_slug_uq").on(t.slug)],
 );
@@ -313,7 +317,7 @@ export const notifications = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["comment_pending", "comment_reply", "moderation_result"] }).notNull(),
+    kind: text("kind", { enum: ["comment_pending", "comment_reply", "moderation_result", "link_down", "link_up", "system"] }).notNull(),
     title: text("title").notNull(),
     body: text("body"),
     link: text("link"),
@@ -321,6 +325,147 @@ export const notifications = sqliteTable(
     createdAt: integer("created_at").notNull().default(now),
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.readAt, t.id)],
+);
+
+// ── Phase 3a: audit, recycle bin, search, friend links, works, photo wall ─────
+
+/** Every admin mutation writes one row. diff = JSON { field: [before, after] } (values truncated). */
+export const auditLog = sqliteTable(
+  "audit_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: integer("at").notNull(),
+    actorId: text("actor_id"),
+    actorName: text("actor_name"),
+    /** "<entity>.<verb>", e.g. post.update, media.trash, settings.update */
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id"),
+    entityLabel: text("entity_label"),
+    summary: text("summary"),
+    diff: text("diff"),
+    ipHash: text("ip_hash"),
+  },
+  (t) => [index("audit_at_idx").on(t.at), index("audit_entity_idx").on(t.entityType, t.entityId), index("audit_actor_idx").on(t.actorId, t.at)],
+);
+
+/** 回收桶. Posts / pages keep their row (deleted_at set) and store only their previous status here;
+ *  every other entity is removed from its table and its full snapshot lives in `data` until restore/purge. */
+export const trash = sqliteTable(
+  "trash",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id").notNull(),
+    label: text("label").notNull(),
+    data: text("data").notNull(),
+    deletedBy: text("deleted_by"),
+    deletedByName: text("deleted_by_name"),
+    deletedAt: integer("deleted_at").notNull(),
+  },
+  (t) => [index("trash_at_idx").on(t.deletedAt), uniqueIndex("trash_entity_uq").on(t.entityType, t.entityId)],
+);
+
+/** One compact, pre-extracted document per public post/page/work, written at save time.
+ *  The search index route only concatenates these rows (no parsing on the request path). */
+export const searchDocs = sqliteTable(
+  "search_docs",
+  {
+    key: text("key").primaryKey(), // post:12 | page:3 | work:5
+    kind: text("kind").notNull(),
+    refId: integer("ref_id").notNull(),
+    title: text("title").notNull(),
+    url: text("url").notNull(),
+    tags: text("tags").notNull().default(""),
+    headings: text("headings").notNull().default(""),
+    body: text("body").notNull().default(""),
+    date: integer("date"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [index("search_docs_kind_idx").on(t.kind, t.refId)],
+);
+
+export const friendLinks = sqliteTable(
+  "friend_links",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    avatar: text("avatar"),
+    description: text("description"),
+    groupName: text("group_name").notNull().default(""),
+    sort: integer("sort").notNull().default(0),
+    /** Manually hidden by the admin. */
+    hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+    /** unknown | ok | down (down = failCount ≥ threshold → 失聯) */
+    status: text("status", { enum: ["unknown", "ok", "down"] }).notNull().default("unknown"),
+    failCount: integer("fail_count").notNull().default(0),
+    latencyMs: integer("latency_ms"),
+    lastCode: integer("last_code"),
+    lastError: text("last_error"),
+    lastCheckedAt: integer("last_checked_at"),
+    lastOkAt: integer("last_ok_at"),
+    createdAt: integer("created_at").notNull().default(now),
+    updatedAt: integer("updated_at").notNull().default(now),
+  },
+  (t) => [index("friend_links_check_idx").on(t.lastCheckedAt), index("friend_links_group_idx").on(t.groupName, t.sort)],
+);
+
+export const works = sqliteTable(
+  "works",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    summary: text("summary"),
+    /** Plain text / light Markdown (paragraphs, links), rendered escaped. */
+    description: text("description"),
+    cover: text("cover"),
+    tags: text("tags").notNull().default("[]"),
+    /** [{ label, url }] */
+    links: text("links").notNull().default("[]"),
+    /** owner/name, optional */
+    repo: text("repo"),
+    /** { stars, forks, description, language, topics, pushedAt, htmlUrl, archived } */
+    repoData: text("repo_data"),
+    repoEtag: text("repo_etag"),
+    repoSyncedAt: integer("repo_synced_at"),
+    repoError: text("repo_error"),
+    status: text("status", { enum: ["draft", "published"] }).notNull().default("draft"),
+    featured: integer("featured", { mode: "boolean" }).notNull().default(false),
+    sort: integer("sort").notNull().default(0),
+    year: integer("year"),
+    createdAt: integer("created_at").notNull().default(now),
+    updatedAt: integer("updated_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("works_slug_uq").on(t.slug), index("works_sync_idx").on(t.repoSyncedAt)],
+);
+
+export const albums = sqliteTable(
+  "albums",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    description: text("description"),
+    coverMediaId: integer("cover_media_id"),
+    visibility: text("visibility", { enum: ["public", "hidden"] }).notNull().default("public"),
+    sort: integer("sort").notNull().default(0),
+    createdAt: integer("created_at").notNull().default(now),
+    updatedAt: integer("updated_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("albums_slug_uq").on(t.slug)],
+);
+
+export const albumPhotos = sqliteTable(
+  "album_photos",
+  {
+    albumId: integer("album_id").notNull().references(() => albums.id, { onDelete: "cascade" }),
+    mediaId: integer("media_id").notNull().references(() => media.id, { onDelete: "cascade" }),
+    sort: integer("sort").notNull().default(0),
+    caption: text("caption"),
+  },
+  (t) => [primaryKey({ columns: [t.albumId, t.mediaId] }), index("album_photos_media_idx").on(t.mediaId)],
 );
 
 export type User = typeof users.$inferSelect;
@@ -332,3 +477,8 @@ export type Tag = typeof tags.$inferSelect;
 export type Revision = typeof postRevisions.$inferSelect;
 export type Comment = typeof comments.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
+export type AuditRow = typeof auditLog.$inferSelect;
+export type TrashRow = typeof trash.$inferSelect;
+export type FriendLink = typeof friendLinks.$inferSelect;
+export type Work = typeof works.$inferSelect;
+export type Album = typeof albums.$inferSelect;

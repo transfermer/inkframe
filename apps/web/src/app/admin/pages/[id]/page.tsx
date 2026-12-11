@@ -14,6 +14,7 @@ export default async function EditPage({ params }: { params: Promise<{ id: strin
   const db = await getDb();
   const p = Number.isInteger(id) ? await db.select().from(pages).where(eq(pages.id, id)).get() : undefined;
   if (!p) notFound();
+  if (p.deletedAt) return <div className="adm-body"><div className="err">此頁面已移至回收桶。</div><p style={{ marginTop: 12 }}><a className="btn sm" href="/admin/trash">前往回收桶還原 →</a></p></div>;
   const revs = await listRevisionsFor("page", id);
   return (
     <ContentEditor

@@ -22,6 +22,12 @@ export const PERMISSIONS = [
   "site.revalidate",
   "comments.moderate",
   "security.manage",
+  // Phase 3
+  "links.manage",
+  "works.manage",
+  "photos.manage",
+  "audit.view",
+  "subscribers.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -30,7 +36,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   editor: [
     "post.create", "post.edit.own", "post.edit.any", "post.publish.own", "post.publish.any",
     "post.delete.own", "post.delete.any", "page.manage", "taxonomy.manage", "media.upload",
-    "media.manage.any", "site.revalidate", "comments.moderate",
+    "media.manage.any", "site.revalidate", "comments.moderate", "links.manage", "works.manage", "photos.manage",
   ],
   author: ["post.create", "post.edit.own", "post.publish.own", "post.delete.own", "media.upload"],
   contributor: ["post.create", "post.edit.own"],

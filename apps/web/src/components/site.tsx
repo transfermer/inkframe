@@ -2,31 +2,30 @@ import { Logo, Tag } from "@inkframe/ui";
 import { t } from "@/i18n/zh-Hant";
 import { fmtDate, fmtTime, nowMs, pad2 } from "@/lib/format";
 import type { PostListItem } from "@/server/queries";
-import type { AllSettings } from "@/server/settings";
+import { DEFAULT_SETTINGS, type AllSettings, type NavSettings } from "@/server/settings";
+import { SearchLauncher } from "./search/launcher";
 import { RelTime } from "./rel-time";
 
 type Nav = { title: string; slug: string }[];
 
-export function SiteHeader({ active, navPages = [] }: { active?: string; navPages?: Nav }) {
+export function SiteHeader({ active, navPages = [], nav }: { active?: string; navPages?: Nav; nav?: NavSettings }) {
   const about = navPages.find((p) => p.slug === "about");
+  const n = nav ?? DEFAULT_SETTINGS.nav;
   return (
     <header className="site-h">
       <div className="wrap">
         <Logo as="a" href="/" />
         <nav className="site-nav" aria-label="主要導覽">
           <a href="/" className={active === "posts" ? "on" : undefined}>{t.site.nav.posts}</a>
-          <span className="soon" title={t.site.soon}>{t.site.nav.works}</span>
-          <span className="soon" title={t.site.soon}>{t.site.nav.photos}</span>
-          <span className="soon" title={t.site.soon}>{t.site.nav.links}</span>
+          {n.works ? <a href="/works" className={active === "works" ? "on" : undefined}>{t.site.nav.works}</a> : null}
+          {n.photos ? <a href="/photos" className={active === "photos" ? "on" : undefined}>{t.site.nav.photos}</a> : null}
+          {n.links ? <a href="/links" className={active === "links" ? "on" : undefined}>{t.site.nav.links}</a> : null}
           {navPages.filter((p) => p.slug !== "about").map((p) => (
             <a key={p.slug} href={`/${p.slug}`} className={active === p.slug ? "on" : undefined}>{p.title}</a>
           ))}
-          {about ? <a href="/about" className={active === "about" ? "on" : undefined}>{about.title}</a> : <span className="soon">{t.site.nav.about}</span>}
+          {about ? <a href="/about" className={active === "about" ? "on" : undefined}>{about.title}</a> : null}
         </nav>
-        <div className="search" aria-disabled title={t.site.soon}>
-          <span>{t.site.searchPlaceholder}</span>
-          <span className="mono">⌘K</span>
-        </div>
+        {n.search ? <SearchLauncher label={t.site.searchPlaceholder} /> : <span />}
       </div>
     </header>
   );

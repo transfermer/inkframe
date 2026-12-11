@@ -1,5 +1,5 @@
 import { Dot, LinkButton, Stat } from "@inkframe/ui";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, isNull, sql } from "drizzle-orm";
 import { Top } from "@/components/admin/top";
 import { RevalidateButton } from "@/components/admin/revalidate-button";
 import { t } from "@/i18n/zh-Hant";
@@ -17,10 +17,10 @@ export default async function Dashboard() {
   const [stats, recent, settings, env] = await Promise.all([
     db.get<{ published: number; drafts: number; scheduled: number; users: number }>(sql`SELECT
       (SELECT count(*) FROM posts WHERE status='published') AS published,
-      (SELECT count(*) FROM posts WHERE status='draft') AS drafts,
+      (SELECT count(*) FROM posts WHERE status='draft' AND deleted_at IS NULL) AS drafts,
       (SELECT count(*) FROM posts WHERE status='scheduled') AS scheduled,
       (SELECT count(*) FROM users WHERE status='active') AS users`),
-    db.select({ id: posts.id, title: posts.title, status: posts.status, updatedAt: posts.updatedAt, author: users.name }).from(posts).leftJoin(users, eq(users.id, posts.authorId)).orderBy(desc(posts.updatedAt)).limit(8).all(),
+    db.select({ id: posts.id, title: posts.title, status: posts.status, updatedAt: posts.updatedAt, author: users.name }).from(posts).leftJoin(users, eq(users.id, posts.authorId)).where(isNull(posts.deletedAt)).orderBy(desc(posts.updatedAt)).limit(8).all(),
     getSettings(),
     getEnv(),
   ]);

@@ -20,6 +20,7 @@ import { authChallenges, passkeys, users } from "../db/schema";
 import { rateLimit } from "../rate-limit";
 import { getSettings } from "../settings";
 import { act, UserError } from "./_util";
+import { audit } from "../audit";
 
 const CHALLENGE_COOKIE = "if_chal";
 const CHALLENGE_TTL = 5 * 60_000;
@@ -127,6 +128,7 @@ export async function passkeyRegisterVerify(response: RegistrationResponseJSON, 
       name: (name ?? "").slice(0, 60) || "通行金鑰",
       createdAt: Date.now(),
     });
+    await audit({ action: "passkey.add", entityType: "passkey", entityId: user.id, label: (name ?? "").slice(0, 60) || "通行金鑰" });
     return null;
   });
 }
@@ -162,6 +164,7 @@ export async function passkeyLoginVerify(response: AuthenticationResponseJSON) {
     if (!u || u.status !== "active") throw new UserError("帳號已停用");
     await db.update(passkeys).set({ counter: v.authenticationInfo.newCounter, lastUsedAt: Date.now() }).where(eq(passkeys.id, pk.id));
     await createSession(u.id, "passkey");
+    await audit({ action: "user.login", entityType: "session", entityId: u.id, label: u.name, summary: "通行金鑰登入", actor: { id: u.id, name: u.name } });
     return null;
   });
   return res;
@@ -175,6 +178,7 @@ export async function deletePasskey(id: string) {
     const me = await db.select({ githubId: users.githubId }).from(users).where(eq(users.id, user.id)).get();
     if (mine.length <= 1 && !me?.githubId) throw new UserError("這是你唯一的登入方式，請先綁定 GitHub 或新增另一把通行金鑰");
     await db.delete(passkeys).where(and(eq(passkeys.id, id), eq(passkeys.userId, user.id)));
+    await audit({ action: "passkey.remove", entityType: "passkey", entityId: user.id, label: id.slice(0, 16) });
     return null;
   });
 }

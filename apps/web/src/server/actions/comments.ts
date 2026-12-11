@@ -5,6 +5,7 @@ import { requirePermission } from "../auth/session";
 import { moderate, purgeComments, type ModerationAction } from "../comments";
 import { getDb } from "../db";
 import { comments, commentTrust } from "../db/schema";
+import { audit } from "../audit";
 import { act, UserError } from "./_util";
 
 export async function moderateComments(ids: number[], action: ModerationAction) {
@@ -12,7 +13,9 @@ export async function moderateComments(ids: number[], action: ModerationAction) 
     const me = await requirePermission("comments.moderate");
     if (!["approve", "spam", "delete", "pending"].includes(action)) throw new UserError("未知操作");
     const clean = ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
-    return moderate(clean, action, me.id);
+    const r = await moderate(clean, action, me.id);
+    await audit({ action: `comment.${action}`, entityType: "comment", entityId: clean.slice(0, 20).join(","), label: `${clean.length} 則留言`, summary: `${r.changed} 則已處理${action === "delete" ? "（無回覆者移至回收桶）" : ""}` });
+    return r;
   });
 }
 
@@ -34,6 +37,7 @@ export async function trustCommentAuthor(commentId: number) {
         .all()
     ).map((p) => p.id);
     if (pendingIds.length) await moderate(pendingIds, "approve", me.id);
+    await audit({ action: "comment.trust", entityType: "comment", entityId: identity, label: c.authorName, summary: `核准待審 ${pendingIds.length} 則` });
     return { identity, approved: pendingIds.length };
   });
 }
@@ -43,6 +47,7 @@ export async function untrust(identity: string) {
     await requirePermission("comments.moderate");
     const db = await getDb();
     await db.delete(commentTrust).where(eq(commentTrust.identity, identity));
+    await audit({ action: "comment.untrust", entityType: "comment", entityId: identity });
     return null;
   });
 }

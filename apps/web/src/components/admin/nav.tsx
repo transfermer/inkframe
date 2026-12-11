@@ -6,13 +6,12 @@ import { t } from "@/i18n/zh-Hant";
 
 type Item = { href?: string; label: string; count?: number; badge?: number; soon?: boolean; perm?: boolean };
 
-export function AdminNav({ counts, user, canUsers, canSettings, canComments, canSecurity }: {
-  counts: { posts: number; pages: number; media: number; pending: number; unread: number };
+export type NavPerms = { users: boolean; settings: boolean; comments: boolean; security: boolean; links: boolean; works: boolean; photos: boolean; audit: boolean; subscribers: boolean };
+
+export function AdminNav({ counts, user, perms }: {
+  counts: { posts: number; pages: number; media: number; pending: number; unread: number; works: number; links: number; down: number; trash: number; subscribers: number };
   user: { name: string; role: string };
-  canUsers: boolean;
-  canSettings: boolean;
-  canComments: boolean;
-  canSecurity: boolean;
+  perms: NavPerms;
 }) {
   const path = usePathname();
   const n = t.admin.nav;
@@ -23,29 +22,31 @@ export function AdminNav({ counts, user, canUsers, canSettings, canComments, can
         { href: "/admin", label: n.dashboard },
         { href: "/admin/posts", label: n.posts, count: counts.posts },
         { href: "/admin/pages", label: n.pages, count: counts.pages },
-        { label: n.works, soon: true },
+        { href: "/admin/works", label: n.works, count: counts.works, perm: perms.works },
         { href: "/admin/media", label: n.media, count: counts.media },
+        { href: "/admin/photos", label: n.photos, perm: perms.photos },
         { href: "/admin/taxonomy", label: n.taxonomy },
       ],
     },
     {
       title: t.admin.groups.interact,
       items: [
-        { href: "/admin/comments", label: n.comments, badge: counts.pending, perm: canComments },
+        { href: "/admin/comments", label: n.comments, badge: counts.pending, perm: perms.comments },
         { href: "/admin/notifications", label: n.notifications, badge: counts.unread },
-        { label: n.links, soon: true },
-        { label: n.subscribers, soon: true },
+        { href: "/admin/links", label: n.links, count: counts.links, badge: counts.down, perm: perms.links },
+        { label: n.subscribers, soon: true }, // Phase 3b
       ],
     },
     {
       title: t.admin.groups.system,
       items: [
         { label: n.analytics, soon: true },
-        { href: "/admin/security", label: n.security, perm: canSecurity },
-        { label: n.audit, soon: true },
+        { href: "/admin/security", label: n.security, perm: perms.security },
+        { href: "/admin/audit", label: n.audit, perm: perms.audit },
+        { href: "/admin/trash", label: n.trash, count: counts.trash },
         { label: n.diagnostics, soon: true },
-        { href: "/admin/users", label: n.users, perm: canUsers },
-        { href: "/admin/settings", label: n.settings, perm: canSettings },
+        { href: "/admin/users", label: n.users, perm: perms.users },
+        { href: "/admin/settings", label: n.settings, perm: perms.settings },
         { href: "/admin/account", label: n.account },
       ],
     },

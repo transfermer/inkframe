@@ -68,7 +68,7 @@ export default async function PostPage({ params }: Props) {
   const cover = post.cover ? (post.cover.startsWith("http") || post.cover.startsWith("/") ? post.cover : `/m/${post.cover}`) : null;
   return (
     <>
-      <SiteHeader active="posts" navPages={nav} />
+      <SiteHeader active="posts" navPages={nav} nav={settings.nav} />
       <main className="wrap">
         <article>
           <header className="art-h g12">

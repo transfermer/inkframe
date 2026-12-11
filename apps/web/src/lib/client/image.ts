@@ -35,25 +35,32 @@ async function encode(bitmap: ImageBitmap, w: number, h: number): Promise<Blob> 
   return b;
 }
 
-export async function readExif(file: File): Promise<Record<string, unknown> | null> {
+/** Exif subset for the photo wall. GPS is read only when 設定 → 相簿 → 保留 GPS is on
+ *  (the server strips it again otherwise). The re-encoded WebP itself carries no metadata. */
+export async function readExif(file: File, keepGps = false): Promise<Record<string, unknown> | null> {
   try {
     const exifr = (await import("exifr")).default;
     const data = await exifr.parse(file, {
-      pick: ["Make", "Model", "LensModel", "FNumber", "ExposureTime", "ISO", "FocalLength", "DateTimeOriginal"],
-      gps: false,
+      pick: ["Make", "Model", "LensModel", "FNumber", "ExposureTime", "ISO", "FocalLength", "FocalLengthIn35mmFormat", "DateTimeOriginal", "OffsetTimeOriginal", ...(keepGps ? ["GPSLatitude", "GPSLongitude", "GPSLatitudeRef", "GPSLongitudeRef", "latitude", "longitude"] : [])],
+      gps: keepGps,
+      // keep DateTimeOriginal as the camera's wall-clock string (Exif has no time zone)
+      reviveValues: false,
     });
     if (!data) return null;
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(data)) out[k] = v instanceof Date ? v.toISOString() : v;
+    for (const [k, v] of Object.entries(data)) {
+      if (typeof v === "string" && /^\d{4}:\d{2}:\d{2} \d{2}:\d{2}/.test(v)) out[k] = v.replace(/^(\d{4}):(\d{2}):(\d{2}) /, "$1-$2-$3T").slice(0, 19);
+      else out[k] = v instanceof Date ? v.toISOString() : v;
+    }
     return out;
   } catch {
     return null;
   }
 }
 
-export async function processImage(file: File): Promise<ProcessedImage> {
+export async function processImage(file: File, opts: { keepGps?: boolean } = {}): Promise<ProcessedImage> {
   if (!file.type.startsWith("image/")) throw new Error("只接受圖片檔");
-  const [bitmap, exif] = await Promise.all([createImageBitmap(file, { imageOrientation: "from-image" }), readExif(file)]);
+  const [bitmap, exif] = await Promise.all([createImageBitmap(file, { imageOrientation: "from-image" }), readExif(file, !!opts.keepGps)]);
   const widths = [...new Set(TARGETS.map((w) => Math.min(w, bitmap.width)))].sort((a, b) => a - b);
   const variants: ProcessedImage["variants"] = [];
   for (const w of widths) {

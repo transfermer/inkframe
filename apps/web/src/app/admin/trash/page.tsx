@@ -1,0 +1,39 @@
+import { desc, eq, type SQL } from "drizzle-orm";
+import { Top } from "@/components/admin/top";
+import { TrashManager } from "@/components/admin/trash-manager";
+import { t } from "@/i18n/zh-Hant";
+import { can } from "@/lib/rbac";
+import { requireUserPage } from "@/server/auth/session";
+import { getDb } from "@/server/db";
+import { trash } from "@/server/db/schema";
+import { getSettings } from "@/server/settings";
+import { TRASH_LABEL } from "@/server/trash";
+
+export default async function TrashPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  const user = await requireUserPage();
+  const sp = await searchParams;
+  const db = await getDb();
+  const where: SQL | undefined = sp.type && sp.type in TRASH_LABEL ? eq(trash.entityType, sp.type) : undefined;
+  const [rows, settings] = await Promise.all([
+    db.select({ id: trash.id, entityType: trash.entityType, entityId: trash.entityId, label: trash.label, deletedByName: trash.deletedByName, deletedAt: trash.deletedAt }).from(trash).where(where).orderBy(desc(trash.deletedAt)).limit(300).all(),
+    getSettings(),
+  ]);
+  return (
+    <>
+      <Top crumb={`${t.admin.groups.system} / ${t.admin.nav.trash}`}>
+        <span className="mono muted">{rows.length} 個項目 · {settings.trash.retentionDays} 天後自動永久刪除</span>
+      </Top>
+      <div className="adm-body">
+        <h1>{t.admin.nav.trash}</h1>
+        <p className="help" style={{ marginTop: -8, marginBottom: 16 }}>
+          刪除的文章、頁面、媒體、分類、標籤、留言、友鏈、作品與相簿會先放在這裡。還原會放回原本的位置（同一個 id 與網址）；文章與頁面還原後恢復原本的發布狀態。
+        </p>
+        <div className="seg" style={{ marginBottom: 16 }}>
+          <a href="/admin/trash" className={!sp.type ? "on" : undefined}>全部</a>
+          {Object.entries(TRASH_LABEL).map(([k, v]) => <a key={k} href={`/admin/trash?type=${k}`} className={sp.type === k ? "on" : undefined}>{v}</a>)}
+        </div>
+        <TrashManager rows={rows} tz={settings.site.timezone} retention={settings.trash} canSettings={can(user.role, "settings.manage")} />
+      </div>
+    </>
+  );
+}

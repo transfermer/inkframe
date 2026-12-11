@@ -12,7 +12,7 @@ export function SettingsForm({ initial, envDriver, platform }: { initial: AllSet
   const save = <K extends keyof AllSettings>(key: K) =>
     start(async () => {
       const r = await saveSettingsAction(key, s[key]);
-      setMsg(r.ok ? { ok: true, text: "已儲存" + (key === "site" || key === "social" ? "，全站已標記重新生成。" : "。") } : { ok: false, text: r.error });
+      setMsg(r.ok ? { ok: true, text: "已儲存" + (key === "site" || key === "social" || key === "nav" ? "，全站已標記重新生成。" : "。") } : { ok: false, text: r.error });
     });
   const site = (k: keyof AllSettings["site"]) => ({ value: s.site[k], onChange: (e: { target: { value: string } }) => setS({ ...s, site: { ...s.site, [k]: e.target.value } }) });
   const social = (k: keyof AllSettings["social"]) => ({ value: s.social[k], onChange: (e: { target: { value: string } }) => setS({ ...s, social: { ...s.social, [k]: e.target.value } }) });
@@ -68,6 +68,16 @@ export function SettingsForm({ initial, envDriver, platform }: { initial: AllSet
               <input className="input" placeholder="（選填）https://cdn…" {...s3("publicBaseUrl")} />
             </div>
             <div style={{ marginTop: 14 }}><Button small disabled={pending} onClick={() => save("storage")}>儲存儲存設定</Button></div>
+          </section>
+          <section className="box nav-settings" style={{ padding: 20 }}>
+            <b>前台導覽</b>
+            <p className="help">勾選要在網站頂部導覽列顯示的項目（儲存後全站重新生成）。頁面可在「頁面」中設定「顯示於導覽列」。</p>
+            {([["works", "作品"], ["photos", "相簿"], ["links", "友鏈"], ["search", "搜尋（⌘K）"]] as const).map(([k, label]) => (
+              <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
+                <input type="checkbox" name={`nav-${k}`} checked={s.nav[k]} onChange={(e) => setS({ ...s, nav: { ...s.nav, [k]: e.target.checked } })} /> {label}
+              </label>
+            ))}
+            <div style={{ marginTop: 14 }}><Button small disabled={pending} onClick={() => save("nav")}>儲存導覽</Button></div>
           </section>
           <section className="box" style={{ padding: 20 }}>
             <b>防盜連</b>

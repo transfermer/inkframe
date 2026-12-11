@@ -31,7 +31,7 @@ export default async function StaticPage({ params }: Props) {
   if (!page) notFound();
   return (
     <>
-      <SiteHeader active={page.slug} navPages={nav} />
+      <SiteHeader active={page.slug} navPages={nav} nav={settings.nav} />
       <main className="wrap">
         <header className="art-h g12">
           <div className="meta"><div>{fmtDate(page.updatedAt, "ymd", settings.site.timezone)}</div></div>

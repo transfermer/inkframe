@@ -18,13 +18,13 @@ function exifLine(json: string | null) {
   }
 }
 
-export function MediaLibrary({ initial, driver }: { initial: Media[]; driver: string }) {
+export function MediaLibrary({ initial, driver, keepGps = false }: { initial: Media[]; driver: string; keepGps?: boolean }) {
   const [items, setItems] = useState(initial);
   const [over, setOver] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const { upload, busy, error } = useUpload((m) => setItems((prev) => [m, ...prev]));
+  const { upload, busy, error } = useUpload((m) => setItems((prev) => [m, ...prev]), { keepGps });
 
   return (
     <>
@@ -36,7 +36,7 @@ export function MediaLibrary({ initial, driver }: { initial: Media[]; driver: st
         onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) void upload(e.dataTransfer.files); }}
       >
         <b>{busy ?? "拖放圖片到這裡，或點擊選擇檔案"}</b>
-        <div className="help">在瀏覽器內讀取 Exif（不含 GPS）、縮放為 640 / 1280 / 1920 並壓縮為 WebP，再上傳到「{driver}」儲存。</div>
+        <div className="help">在瀏覽器內讀取 Exif（{keepGps ? "保留 GPS" : "不含 GPS"}）、縮放為 640 / 1280 / 1920 並壓縮為 WebP，再上傳到「{driver}」儲存。</div>
         <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
       </div>
       {error || msg ? <div className="err">{error || msg}</div> : null}
@@ -80,7 +80,7 @@ export function MediaLibrary({ initial, driver }: { initial: Media[]; driver: st
                   small
                   ghost
                   onClick={async () => {
-                    if (!confirm("刪除這個媒體？已引用的頁面會出現破圖。")) return;
+                    if (!confirm("移至回收桶？在還原前，已引用的頁面會出現破圖。")) return;
                     const r = await deleteMedia(m.id);
                     if (r.ok) setItems((prev) => prev.filter((x) => x.id !== m.id));
                     else setMsg(r.error);

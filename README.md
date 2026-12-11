@@ -189,6 +189,18 @@ Homepage `https://<網域>`，Callback `https://<網域>/auth/github/callback`�
 - **站內通知**：新留言待審（通知所有具 `comments.moderate` 的人）、回覆已註冊使用者的留言、審核結果。後台側欄顯示未讀數；訪客帳號在 `/me` 查看。Email / WebPush 通道預留 `NotificationChannel` 介面（`src/server/notify.ts`），本版未啟用。
 - **OG 圖片**：文章未指定 OG 圖片時，儲存 / 發布會在瀏覽器以 Canvas 繪製 1200×630 卡片（標題 + 站名、站內字型），透過既有媒體流程上傳並作為 `og:image`；標題變更才重畫，舊卡片自動刪除。
 
+## 稽核、回收桶、搜尋、友鏈、作品、相簿（Phase 3a）
+
+- **稽核日誌**（後台「稽核日誌」，僅管理員）：所有後台變更（文章、頁面、分類標籤、媒體、留言審核、使用者、工作階段、通行金鑰、設定、封鎖 / WAF、友鏈、作品、相簿、回收桶）各寫一筆：操作者、動作、對象、變更前後欄位摘要（大欄位只記字數、密鑰遮蔽）、HMAC 雜湊後的 IP、時間。可依操作者 / 對象 / 動作 / 日期 / 關鍵字篩選。保留天數為設定（預設 180 天），排程每小時清理。
+- **回收桶**：刪除改為移到回收桶。文章 / 頁面保留原列（`deleted_at`，狀態暫時轉為草稿，所有公開查詢自然排除），其他項目（媒體、分類、標籤、留言、友鏈、作品、相簿）以快照保存並從原表移除；媒體檔案在永久刪除前不會從儲存刪除。還原放回原 id 與網址；文章 / 頁面恢復原發布狀態。超過保留天數（預設 30 天）由排程永久刪除。編輯器「版本」面板每個舊版本旁有 ↺ 一鍵還原。
+- **搜尋**：儲存 / 發布時在伺服器把文章 / 頁面 / 作品抽成精簡文件（`search_docs`，只在這時解析一次 HAST）；`/api/search/meta` 與 `/api/search/<n>`（每片 120 篇）是 ISR JSON，內容變更才重新生成。查詢完全在瀏覽器：`Intl.Segmenter` 中文斷詞 + 雙字元、程式術語（`C++`、`C#`、`.NET`、`node.js`、`std::vector`、camelCase / snake_case 拆詞）、權重 標題 > 標籤 > 小標 > 內文、結果高亮。頂部搜尋框或 ⌘K / Ctrl+K（或 `/`）開啟對話框；`/search?q=` 為完整頁。Worker CPU 與查詢無關。不使用任何 AI 模型或 embedding。
+- **友鏈**（後台「友鏈」、前台 `/links`）：名稱、網址、頭像、描述、分組、排序（可拖曳）。排程每 10 分鐘檢查最多 N 個（預設 6，距上次超過 60 分鐘者）：先 HEAD，失敗再 GET，逾時 5 秒 → 每個最多 2 個 subrequest。連續失敗 3 次標記「失聯」並發送站內通知（恢復時也通知）；前台失聯者淡色顯示或隱藏（設定）。只有狀態改變才重新生成 `/links`。
+- **作品**（後台「作品」、前台 `/works`、`/works/<slug>`）：封面、簡介、說明、標籤、連結、可綁定 GitHub repo。排程同步 stars / forks / 描述 / 語言 / topics / pushed_at：條件式請求（ETag → 304 不計入額度）、預設不帶 token（每小時 60 次；可設 `GITHUB_SYNC_TOKEN` secret），接近額度上限會暫停到重置時間；數值改變才重新生成頁面。
+- **相簿**（後台「相簿」、前台 `/photos`、`/photos/<slug>`）：由媒體庫圖片組成，拖曳排序、說明、封面。瀏覽器上傳時讀 Exif（相機、鏡頭、焦距、光圈、快門、ISO、拍攝時間）；**GPS 預設不保存**（瀏覽器不讀、伺服器再過濾一次；設定可保留）。圖片本身在瀏覽器重新編碼為 WebP，不含任何中繼資料。前台為瀑布流 + lightbox（← → Esc）+ Exif 面板，`srcset` 640/1280/1920 + lazy loading。
+- **前台導覽**：設定 →「前台導覽」可開關 作品 / 相簿 / 友鏈 / 搜尋。
+- **排程**（同一個 `*/10` Cron Trigger）：排程發布 → 友鏈檢查 → GitHub 同步 → 搜尋文件補建（舊文章）→ 每小時：安全事件 / 稽核 / 回收桶清理。`POST /api/cron/publish?force=1&only=links,works,search,cleanup`（帶 `x-cron-secret`）可手動執行。
+- 測試：`scripts/mock_outbound.py` 模擬友鏈目標與 GitHub API，`scripts/smoke.py` 第 5、6 個參數為 mock 位址與測試相片（`scripts/make_test_photo.py` 產生含 Exif + GPS 的 JPEG）。
+
 ## 安全基線（Phase 1）
 
 - 安全標頭：CSP、HSTS、X-Frame-Options DENY、nosniff、Referrer-Policy、Permissions-Policy、COOP
@@ -211,11 +223,12 @@ Homepage `https://<網域>`，Callback `https://<網域>/auth/github/callback`�
 | `pnpm db:generate` | 修改 `schema.ts` 後產生 migration |
 | `pnpm db:migrate:local` | 套用到本機 D1 |
 | `pnpm seed --sql seed.sql` / `--sqlite <檔案>` | 範例內容 |
-| `python3 scripts/smoke.py <URL> <SETUP_TOKEN> <截圖目錄> [圖片]` | 煙霧測試 |
+| `python3 scripts/smoke.py <URL> <SETUP_TOKEN> <截圖目錄> [圖片] [mock URL] [相片]` | 煙霧測試（先啟動 `scripts/mock_outbound.py`） |
 
 ## Roadmap
 
 - **Phase 1**：資料模型、後台（文章/頁面/分類標籤/媒體/使用者/設定/帳號）、MDX 編輯器、版本、儲存轉接、前台與 SEO、RBAC、安全基線
-- **Phase 2（本版）**：評論與審核、WAF / IP 封鎖 / PoW、站內通知、批次狀態、瀏覽器 OG 圖片
-- **之後**：中文全文搜尋（Intl.Segmenter + FTS5）、訂閱（RSS/Email）、Email / WebPush 通知、稽核紀錄
-- **Phase 3**：作品集（GitHub 同步）、相簿、拖放頁面建構器、友鏈健康檢查、統計報表
+- **Phase 2**：評論與審核、WAF / IP 封鎖 / PoW、站內通知、批次狀態、瀏覽器 OG 圖片
+- **Phase 3a**：稽核日誌、回收桶 + 一鍵還原版本、瀏覽器端全文搜尋、友鏈健康檢查、作品 + GitHub 同步、相簿
+- **Phase 3b**：拖放頁面建構器、分類 / 標籤 RSS 與 JSON Feed、Email 訂閱（Resend）
+- **之後**：統計報表、診斷、WebPush

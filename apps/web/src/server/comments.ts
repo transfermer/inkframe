@@ -246,7 +246,11 @@ export async function moderate(ids: number[], action: ModerationAction, actorId:
     if (action === "delete") {
       const child = await db.select({ id: comments.id }).from(comments).where(and(eq(comments.parentId, c.id), or(eq(comments.status, "approved"), eq(comments.status, "deleted")))).get();
       if (child && wasPublic) await db.update(comments).set({ status: "deleted", body: "", updatedAt: now }).where(eq(comments.id, c.id));
-      else await db.delete(comments).where(eq(comments.id, c.id));
+      else {
+        const { trashCommentSnapshot } = await import("./trash");
+        await trashCommentSnapshot(c, { id: actorId, name: "" });
+        await db.delete(comments).where(eq(comments.id, c.id));
+      }
       if (wasPublic) touched.add(c.postId);
       continue;
     }

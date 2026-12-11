@@ -3,14 +3,21 @@
 import { requirePermission } from "../auth/session";
 import { revalidateContent } from "../revalidate";
 import { saveSettings, type AllSettings, type SettingsKey } from "../settings";
+import { audit } from "../audit";
+import { getSettings } from "../settings";
 import { act, UserError } from "./_util";
 
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) : "");
+const num = (v: unknown, min: number, max: number, dflt: number) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : dflt;
+};
 
 export async function saveSettingsAction<K extends SettingsKey>(key: K, value: AllSettings[K]) {
   return act(async () => {
     await requirePermission("settings.manage");
-    if (!["site", "social", "storage", "media"].includes(key)) throw new UserError("未知設定");
+    if (!["site", "social", "storage", "media", "trash", "links", "works", "photos", "nav", "subscribe", "notify"].includes(key)) throw new UserError("未知設定");
+    const prev = (await getSettings())[key];
     let clean: unknown = value;
     if (key === "site") {
       const v = value as AllSettings["site"];
@@ -39,8 +46,44 @@ export async function saveSettingsAction<K extends SettingsKey>(key: K, value: A
         s3: { endpoint: str(v.s3?.endpoint, 200), bucket: str(v.s3?.bucket, 100), region: str(v.s3?.region, 40) || "auto", publicBaseUrl: str(v.s3?.publicBaseUrl, 200) },
       };
     }
+    if (key === "trash") {
+      const v = value as AllSettings["trash"];
+      clean = { retentionDays: num(v.retentionDays, 1, 3650, 30), auditRetentionDays: num(v.auditRetentionDays, 7, 3650, 180) };
+    }
+    if (key === "links") {
+      const v = value as AllSettings["links"];
+      clean = {
+        hideDown: !!v.hideDown, failThreshold: num(v.failThreshold, 1, 50, 3), batchSize: num(v.batchSize, 1, 20, 6),
+        intervalMin: num(v.intervalMin, 10, 10_080, 60), timeoutMs: num(v.timeoutMs, 1000, 15_000, 5000), notify: !!v.notify,
+      };
+    }
+    if (key === "works") {
+      const v = value as AllSettings["works"];
+      clean = { syncHours: num(v.syncHours, 1, 720, 6), batchSize: num(v.batchSize, 1, 20, 4) };
+    }
+    if (key === "photos") clean = { keepGps: !!(value as AllSettings["photos"]).keepGps };
+    if (key === "nav") {
+      const v = value as AllSettings["nav"];
+      clean = { works: !!v.works, photos: !!v.photos, links: !!v.links, search: !!v.search, subscribe: !!v.subscribe };
+    }
+    if (key === "subscribe") {
+      const v = value as AllSettings["subscribe"];
+      clean = { enabled: !!v.enabled, dailyCap: num(v.dailyCap, 1, 100_000, 90), monthlyCap: num(v.monthlyCap, 1, 3_000_000, 3000), batchSize: num(v.batchSize, 1, 100, 45), subscribeLimit: num(v.subscribeLimit, 1, 100, 5) };
+    }
+    if (key === "notify") {
+      const v = value as AllSettings["notify"];
+      const email = str(v.ownerEmail, 200).trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Email 格式不正確");
+      clean = { emailOwner: !!v.emailOwner, ownerEmail: email };
+    }
     await saveSettings(key, clean as AllSettings[K]);
-    if (key === "site" || key === "social") revalidateContent();
+    // site / social / nav are baked into every static page; the rest only affect their own section
+    if (key === "site" || key === "social" || key === "nav") revalidateContent();
+    if (key === "links") {
+      const { revalidateSection } = await import("../revalidate");
+      await revalidateSection("links");
+    }
+    await audit({ action: "settings.update", entityType: "settings", entityId: key, label: `設定：${key}`, before: prev as unknown as Record<string, unknown>, after: clean as Record<string, unknown> });
     return null;
   });
 }
@@ -49,6 +92,9 @@ export async function revalidateAll() {
   return act(async () => {
     await requirePermission("site.revalidate");
     revalidateContent();
+    const { purgeSearchIndex } = await import("../revalidate");
+    purgeSearchIndex();
+    await audit({ action: "site.revalidate", entityType: "site", label: "重新生成全站" });
     return { at: Date.now() };
   });
 }

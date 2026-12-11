@@ -8,7 +8,7 @@ import { deleteReadNotifications, markNotificationsRead } from "@/server/actions
 
 export type NotificationRow = { id: number; kind: string; title: string; body: string | null; link: string | null; readAt: number | null; createdAt: number };
 
-const KIND: Record<string, string> = { comment_pending: "待審留言", comment_reply: "回覆", moderation_result: "審核結果" };
+const KIND: Record<string, string> = { comment_pending: "待審留言", comment_reply: "回覆", moderation_result: "審核結果", link_down: "友鏈失聯", link_up: "友鏈恢復", system: "系統" };
 
 export function NotificationsList({ rows, tz }: { rows: NotificationRow[]; tz: string }) {
   const router = useRouter();

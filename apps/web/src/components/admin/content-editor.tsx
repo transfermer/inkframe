@@ -363,7 +363,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
                 small
                 ghost
                 onClick={() => {
-                  if (!confirm("確定刪除？此動作無法復原。")) return;
+                  if (!confirm("移至回收桶？可在「回收桶」還原或永久刪除。")) return;
                   startTransition(async () => {
                     const r = kind === "post" ? await deletePost(id) : await deletePage(id);
                     if (r.ok) window.location.href = `/admin/${kind}s`;
@@ -453,6 +453,9 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
                 <button type="button" onClick={() => openDiff(r)} title="比對與還原">
                   v{r.version} · {i === 0 ? e.current : r.note || { manual: "手動儲存", autosave: "自動儲存", publish: "發布", restore: "還原" }[r.kind] || r.kind}
                 </button>
+                {i > 0 ? (
+                  <button type="button" className="ver-restore" title={`一鍵還原至 v${r.version}`} aria-label={`還原至 v${r.version}`} onClick={() => { if (confirm(`還原至 v${r.version}？目前內容會保留為一個版本。`)) void doRestore(r); }}>↺</button>
+                ) : null}
                 <span className="mono">{hhmm(r.createdAt)}</span>
               </div>
             ))

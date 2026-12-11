@@ -9,7 +9,7 @@ import { notifications, users } from "./db/schema";
  * (rows in `notifications`). Email / WebPush are future channels: implement
  * NotificationChannel and add it to CHANNELS — callers do not change.
  */
-export type NotificationKind = "comment_pending" | "comment_reply" | "moderation_result";
+export type NotificationKind = "comment_pending" | "comment_reply" | "moderation_result" | "link_down" | "link_up" | "system";
 export type OutgoingNotification = { userId: string; kind: NotificationKind; title: string; body?: string | null; link?: string | null };
 
 export interface NotificationChannel {

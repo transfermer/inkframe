@@ -68,6 +68,11 @@ const nextConfig: NextConfig = {
         { source: "/feed.json", destination: "/feed/json" },
         { source: "/sitemap.xml", destination: "/feed/sitemap" },
         { source: "/robots.txt", destination: "/feed/robots" },
+        // Phase 3 sections: same "dynamic param + ISR" pattern (nothing hits the DB at build time).
+        { source: "/links", destination: "/links/index" },
+        { source: "/works", destination: "/works/index" },
+        { source: "/photos", destination: "/photos/index" },
+        { source: "/search", destination: "/search/index" },
       ],
       afterFiles: [],
       fallback: [],

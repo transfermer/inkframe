@@ -8,6 +8,7 @@ import { bans, securityEvents, wafRules } from "../db/schema";
 import { revalidateContent } from "../revalidate";
 import { invalidateSecurity, securityCleanup } from "../security";
 import { getSettings, saveSettings, type AllSettings } from "../settings";
+import { audit } from "../audit";
 import { act, UserError } from "./_util";
 
 const clamp = (v: unknown, min: number, max: number, dflt: number) => {
@@ -27,6 +28,7 @@ export async function addBan(input: { value: string; reason?: string; hours?: nu
       .values({ kind: v.kind, value: v.value, reason: input.reason?.slice(0, 200) || null, expiresAt, createdBy: me.id, createdAt: Date.now() })
       .onConflictDoUpdate({ target: bans.value, set: { reason: input.reason?.slice(0, 200) || null, expiresAt, createdBy: me.id, createdAt: Date.now() } });
     invalidateSecurity();
+    await audit({ action: "ban.add", entityType: "ban", entityId: v.value, label: v.value, after: { reason: input.reason ?? null, expiresAt } });
     return null;
   });
 }
@@ -35,8 +37,10 @@ export async function removeBan(id: number) {
   return act(async () => {
     await requirePermission("security.manage");
     const db = await getDb();
+    const b = await db.select().from(bans).where(eq(bans.id, id)).get();
     await db.delete(bans).where(eq(bans.id, id));
     invalidateSecurity();
+    await audit({ action: "ban.remove", entityType: "ban", entityId: b?.value ?? id, label: b?.value ?? String(id), before: b ? { reason: b.reason, expiresAt: b.expiresAt } : null });
     return null;
   });
 }
@@ -59,8 +63,9 @@ export async function addRule(input: RuleInput) {
       }
     }
     const db = await getDb();
-    await db.insert(wafRules).values({ field: input.field, op: input.op, value, action: input.action, note: input.note?.slice(0, 120) || null, enabled: true, createdAt: Date.now() });
+    const row = await db.insert(wafRules).values({ field: input.field, op: input.op, value, action: input.action, note: input.note?.slice(0, 120) || null, enabled: true, createdAt: Date.now() }).returning({ id: wafRules.id }).get();
     invalidateSecurity();
+    await audit({ action: "waf.add", entityType: "waf", entityId: row.id, label: `${input.field} ${input.op} ${value}`, after: { action: input.action, note: input.note ?? null } });
     return null;
   });
 }
@@ -71,6 +76,7 @@ export async function toggleRule(id: number, enabled: boolean) {
     const db = await getDb();
     await db.update(wafRules).set({ enabled }).where(eq(wafRules.id, id));
     invalidateSecurity();
+    await audit({ action: "waf.toggle", entityType: "waf", entityId: id, before: { enabled: !enabled }, after: { enabled } });
     return null;
   });
 }
@@ -79,8 +85,10 @@ export async function removeRule(id: number) {
   return act(async () => {
     await requirePermission("security.manage");
     const db = await getDb();
+    const r = await db.select().from(wafRules).where(eq(wafRules.id, id)).get();
     await db.delete(wafRules).where(eq(wafRules.id, id));
     invalidateSecurity();
+    await audit({ action: "waf.remove", entityType: "waf", entityId: id, label: r ? `${r.field} ${r.op} ${r.value}` : null });
     return null;
   });
 }
@@ -116,9 +124,11 @@ export async function saveSecuritySettings(input: { security: AllSettings["secur
       enabled: !!input.comments.enabled,
       moderation: (["all", "known", "none"] as const).includes(input.comments.moderation) ? input.comments.moderation : "all",
     };
-    const before = (await getSettings()).comments;
+    const prev = await getSettings();
+    const before = prev.comments;
     await saveSettings("security", clean);
     await saveSettings("comments", comments);
+    await audit({ action: "security.update", entityType: "security", label: "安全與留言設定", before: { ...prev.security, comments: prev.comments }, after: { ...clean, comments } });
     invalidateSecurity();
     // the site-wide comment switch is baked into static post pages
     if (before.enabled !== comments.enabled) revalidateContent();
@@ -131,6 +141,7 @@ export async function clearEvents() {
     await requirePermission("security.manage");
     const db = await getDb();
     await db.delete(securityEvents);
+    await audit({ action: "security.clear", entityType: "security", label: "清除事件紀錄" });
     return null;
   });
 }
@@ -138,6 +149,8 @@ export async function clearEvents() {
 export async function runCleanup() {
   return act(async () => {
     await requirePermission("security.manage");
-    return securityCleanup();
+    const r = await securityCleanup();
+    await audit({ action: "security.cleanup", entityType: "security", label: "手動清理" });
+    return r;
   });
 }

@@ -44,7 +44,35 @@ export type SecuritySettings = {
   eventRetentionDays: number;
 };
 
-export type AllSettings = { site: SiteSettings; social: SocialSettings; storage: StorageSettings; media: MediaSettings; comments: CommentSettings; security: SecuritySettings };
+/** Phase 3 */
+export type TrashSettings = { retentionDays: number; auditRetentionDays: number };
+export type LinksSettings = {
+  /** false = 失聯 links stay listed but dimmed; true = hidden from /links. */
+  hideDown: boolean;
+  failThreshold: number;
+  /** Links checked per cron tick (each costs ≤ 2 subrequests). */
+  batchSize: number;
+  intervalMin: number;
+  timeoutMs: number;
+  notify: boolean;
+};
+export type WorksSettings = { syncHours: number; batchSize: number };
+export type PhotosSettings = { keepGps: boolean };
+export type NavSettings = { works: boolean; photos: boolean; links: boolean; search: boolean; subscribe: boolean };
+export type SubscribeSettings = {
+  enabled: boolean;
+  /** Resend free tier: 100/day, 3,000/month. Remaining mails spill to following days. */
+  dailyCap: number;
+  monthlyCap: number;
+  batchSize: number;
+  subscribeLimit: number;
+};
+export type NotifySettings = { emailOwner: boolean; ownerEmail: string };
+
+export type AllSettings = {
+  site: SiteSettings; social: SocialSettings; storage: StorageSettings; media: MediaSettings; comments: CommentSettings; security: SecuritySettings;
+  trash: TrashSettings; links: LinksSettings; works: WorksSettings; photos: PhotosSettings; nav: NavSettings; subscribe: SubscribeSettings; notify: NotifySettings;
+};
 
 export const DEFAULT_SETTINGS: AllSettings = {
   site: {
@@ -78,6 +106,13 @@ export const DEFAULT_SETTINGS: AllSettings = {
     rateWindowSec: 600,
     eventRetentionDays: 14,
   },
+  trash: { retentionDays: 30, auditRetentionDays: 180 },
+  links: { hideDown: false, failThreshold: 3, batchSize: 6, intervalMin: 60, timeoutMs: 5000, notify: true },
+  works: { syncHours: 6, batchSize: 4 },
+  photos: { keepGps: false },
+  nav: { works: true, photos: true, links: true, search: true, subscribe: true },
+  subscribe: { enabled: true, dailyCap: 90, monthlyCap: 3000, batchSize: 45, subscribeLimit: 5 },
+  notify: { emailOwner: false, ownerEmail: "" },
 };
 
 export type SettingsKey = keyof AllSettings;

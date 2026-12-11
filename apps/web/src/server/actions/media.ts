@@ -8,6 +8,8 @@ import { getDb, getEnv } from "../db";
 import { media, type Media } from "../db/schema";
 import { getSettings } from "../settings";
 import { getStorage, resolveDriver } from "../storage";
+import { audit } from "../audit";
+import { trashMedia } from "../trash";
 import { act, UserError } from "./_util";
 
 const MAX_VARIANT_BYTES = 4 * 1024 * 1024;
@@ -68,11 +70,12 @@ export async function uploadMedia(form: FormData) {
       .values({
         shortId: sid, key: largest.key, driver, url: url ?? null, mime, bytes: largest.bytes,
         width: Math.round(meta.width), height: Math.round(meta.height), sizes: JSON.stringify(sizes),
-        exif: meta.exif ? JSON.stringify(meta.exif).slice(0, 4000) : null,
+        exif: meta.exif ? JSON.stringify(cleanExif(meta.exif, settings.photos.keepGps)).slice(0, 4000) : null,
         alt: meta.alt?.slice(0, 300) ?? null, title: meta.name?.slice(0, 200) ?? null, uploaderId: user.id, createdAt: Date.now(),
       })
       .returning()
       .get();
+    await audit({ action: "media.upload", entityType: "media", entityId: row.id, label: row.title ?? sid, summary: `${files.length} 個尺寸 · ${driver}` });
     return row as Media;
   });
 }
@@ -85,6 +88,7 @@ export async function updateMediaAlt(id: number, alt: string) {
     if (!m) throw new UserError("找不到媒體");
     if (m.uploaderId !== user.id && !can(user.role, "media.manage.any")) throw new UserError("權限不足");
     await db.update(media).set({ alt: alt.slice(0, 300) }).where(eq(media.id, id));
+    await audit({ action: "media.update", entityType: "media", entityId: id, label: m.title ?? m.shortId, before: { alt: m.alt }, after: { alt: alt.slice(0, 300) } });
     return null;
   });
 }
@@ -96,17 +100,31 @@ export async function deleteMedia(id: number) {
     const m = await db.select().from(media).where(eq(media.id, id)).get();
     if (!m) throw new UserError("找不到媒體");
     if (m.uploaderId !== user.id && !can(user.role, "media.manage.any")) throw new UserError("權限不足");
-    const [settings, env] = await Promise.all([getSettings(), getEnv()]);
-    try {
-      const storage = await getStorage(settings.storage, env, m.driver as never);
-      const sizes = JSON.parse(m.sizes ?? "{}") as Record<string, { key: string }>;
-      for (const v of Object.values(sizes)) await storage.delete(v.key);
-    } catch (e) {
-      console.error("[media] storage delete failed", e);
-    }
-    await db.delete(media).where(eq(media.id, id));
+    // Phase 3: → 回收桶. Stored variants stay until the bin item is purged.
+    await trashMedia(id, user);
+    await audit({ action: "media.trash", entityType: "media", entityId: id, label: m.title ?? m.shortId });
     return null;
   });
+}
+
+/** Exif subset allowed in the DB. GPS only when 設定 → 相簿 → 保留 GPS is on. */
+const EXIF_KEYS = ["Make", "Model", "LensModel", "FNumber", "ExposureTime", "ISO", "FocalLength", "FocalLengthIn35mmFormat", "DateTimeOriginal", "OffsetTimeOriginal"];
+function cleanExif(raw: Record<string, unknown>, keepGps: boolean) {
+  const out: Record<string, unknown> = {};
+  for (const k of EXIF_KEYS) {
+    const v = raw[k];
+    if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+    else if (typeof v === "string") out[k] = v.slice(0, 80);
+  }
+  if (keepGps) {
+    const lat = Number(raw.latitude);
+    const lon = Number(raw.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      out.latitude = Math.round(lat * 1e5) / 1e5;
+      out.longitude = Math.round(lon * 1e5) / 1e5;
+    }
+  }
+  return out;
 }
 
 /** Used by the editor's image picker. */

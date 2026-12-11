@@ -1,5 +1,6 @@
 import "@inkframe/ui/fonts";
 import "@inkframe/ui/styles.css";
+import "@inkframe/ui/sections.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 

@@ -49,7 +49,7 @@ export default async function HomePage({ params }: Props) {
 
   return (
     <>
-      <SiteHeader active="posts" navPages={nav} />
+      <SiteHeader active="posts" navPages={nav} nav={settings.nav} />
       <main className="wrap">
         {page === 1 ? (
           <section className="hero g12">

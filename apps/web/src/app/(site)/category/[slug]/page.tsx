@@ -25,7 +25,7 @@ export default async function CategoryPage({ params }: Props) {
   const [settings, nav, list] = await Promise.all([getSettingsCached(), getNavPagesCached(), listPublishedPosts({ limit: 100, categoryId: c.id })]);
   return (
     <>
-      <SiteHeader active="posts" navPages={nav} />
+      <SiteHeader active="posts" navPages={nav} nav={settings.nav} />
       <main className="wrap">
         <section className="g12 sec-grid">
           <div className="sec">

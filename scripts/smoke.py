@@ -8,6 +8,12 @@ Phase 2 flow: browser OG card in og:image → guest comment with PoW (UI) → pe
 visible on the static post page whose HTML did NOT change → nested reply → like dedupe (cookie +
 IP) → honeypot / fast submit rejected → notifications + mark read → IP ban (comment 403, page 200)
 → bulk status → rate limit 429.
+Phase 3a flow: audit log rows + filter → recycle bin (post trash → 404 → restore → 200 → purge) →
+one-click revision restore → browser search (⌘K dialog, Chinese, code terms, highlight, cached
+index) → friend links (mock targets, cron health check, 失聯 after N failures + notification,
+/links regenerated only on status change) → works + GitHub sync (mock API, ETag 304, change →
+regenerate) → photo wall (album, browser Exif, GPS stripped, lightbox Exif panel).
+Outbound fetches go to scripts/mock_outbound.py (argv[5], default http://127.0.0.1:9911).
 Run on a FRESH database (rate-limit windows are 10 minutes).
 """
 import hashlib
@@ -20,6 +26,9 @@ from playwright.sync_api import expect, sync_playwright
 
 BASE, TOKEN, SHOTS = sys.argv[1], sys.argv[2], sys.argv[3]
 IMAGE = sys.argv[4] if len(sys.argv) > 4 else None
+MOCK = sys.argv[5] if len(sys.argv) > 5 else "http://127.0.0.1:9911"
+PHOTO = sys.argv[6] if len(sys.argv) > 6 else IMAGE
+CRON = "local-cron-secret"
 TITLE = f"Smoke 測試文章 {int(time.time())}"
 results = []
 
@@ -248,6 +257,214 @@ with sync_playwright() as p:
     # P11. rate limit on comment submit
     codes = [api.post(f"{BASE}/api/comment", data=json.dumps({"postId": post_id, "body": "flood"}), headers=H).status for _ in range(8)]
     ok("rate limit triggers (429)", 429 in codes, str(codes))
+
+    # ═════════════ Phase 3a ═════════════
+    import urllib.request
+    NOPROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def mock(path, data=None):
+        req = urllib.request.Request(MOCK + path, data=json.dumps(data).encode() if data is not None else None, method="POST" if data is not None else "GET", headers={"content-type": "application/json"})
+        return json.loads(NOPROXY.open(req, timeout=10).read() or b"{}")
+
+    def cron(q="force=1"):
+        r = api.post(f"{BASE}/api/cron/publish?{q}", headers={"x-cron-secret": CRON}, timeout=90000)
+        try:
+            return r.json()
+        except Exception:
+            return {"status": r.status, "text": r.text()[:200]}
+
+    mock("/__reset", {})
+    mock("/__state", {"toggle": "ok", "stars": 42})
+    pg.on("dialog", lambda d: d.accept())
+
+    # Q1. audit log: rows for earlier mutations + entity filter
+    pg.goto(f"{BASE}/admin/audit")
+    acts = set(pg.locator("tr[data-action]").evaluate_all("els => els.map(e => e.dataset.action)"))
+    need = {"post.create", "post.publish", "comment.approve", "ban.add", "ban.remove", "post.bulk_status"}
+    pg.goto(f"{BASE}/admin/audit?entity=ban")
+    ban_rows = pg.locator("tr[data-action]").evaluate_all("els => els.map(e => e.dataset.action)")
+    has_diff = pg.locator("details.audit-d").count() > 0
+    ok("audit log rows (post/comment/ban/bulk) + entity filter + diff", need <= acts and ban_rows and all(a.startswith("ban.") for a in ban_rows) and has_diff, f"missing {need - acts}, ban filter {ban_rows[:3]}")
+
+    # Q2. one-click revision restore (v1 of the smoke post → original title, page regenerated)
+    pg.goto(post_url)
+    pg.wait_for_selector(".ver .ver-restore", timeout=30000)
+    pg.locator(".ver .ver-restore").first.click()
+    pg.wait_for_selector("text=已還原至 v", timeout=20000)
+    h1 = anon.new_page()
+    h1.goto(f"{BASE}/posts/{slug}")
+    title_now = h1.locator("h1").first.inner_text()
+    h1.close()
+    ok("one-click revision restore regenerates the post", "（已修改）" not in title_now and "Smoke" in title_now, title_now)
+
+    # Q3. recycle bin: trash → 404 → restore → 200 → trash → purge
+    pg.goto(f"{BASE}/admin/posts/new")
+    TT = f"回收桶測試 {int(time.time())}"
+    pg.fill("textarea.title", TT)
+    pg.wait_for_selector(".if-mdx [contenteditable=true]", timeout=30000)
+    pg.locator(".if-mdx [contenteditable=true]").first.click()
+    pg.keyboard.type("這篇文章會被移到回收桶再還原。")
+    pg.click(".top >> text=發布 →")
+    pg.wait_for_selector("text=已發布", timeout=30000)
+    tid = int(re.search(r"/admin/posts/(\d+)", pg.url).group(1))
+    tslug = pg.locator(".side input").first.input_value()
+    s_live = api.get(f"{BASE}/posts/{tslug}").status
+    pg.get_by_role("button", name="刪除", exact=True).click()
+    pg.wait_for_url(re.compile(r"/admin/posts$"), timeout=20000)
+    s_trashed = api.get(f"{BASE}/posts/{tslug}").status
+    pg.goto(f"{BASE}/admin/trash")
+    row = pg.locator(f"tr[data-trash='post:{tid}']")
+    in_bin = row.count() == 1
+    row.locator("button", has_text="還原").click()
+    pg.wait_for_selector("text=已還原 1 項", timeout=20000)
+    s_restored = api.get(f"{BASE}/posts/{tslug}").status
+    pg.goto(f"{BASE}/admin/posts/{tid}")
+    pg.wait_for_selector(".if-mdx [contenteditable=true]", timeout=30000)
+    pg.get_by_role("button", name="刪除", exact=True).click()
+    pg.wait_for_url(re.compile(r"/admin/posts$"), timeout=20000)
+    pg.goto(f"{BASE}/admin/trash")
+    pg.locator(f"tr[data-trash='post:{tid}']").locator("button", has_text="永久刪除").click()
+    pg.wait_for_selector("text=已永久刪除 1 項", timeout=20000)
+    gone = pg.goto(f"{BASE}/admin/posts/{tid}").status
+    ok("recycle bin: trash 404 → restore 200 → purge", s_live == 200 and s_trashed == 404 and in_bin and s_restored == 200 and gone == 404, f"live {s_live} trashed {s_trashed} bin {in_bin} restored {s_restored} purged {gone}")
+
+    # Q4. search: ⌘K dialog in the browser, Chinese + code terms + highlight; index JSON is cached
+    cron("only=search")
+    sp_ = anon.new_page()
+    sp_.goto(f"{BASE}/")
+    sp_.keyboard.press("Control+k")
+    sp_.wait_for_selector(".srch-dlg input", timeout=20000)
+    sp_.wait_for_selector(".srch-in >> text=篇", timeout=20000)
+
+    def search(q):
+        sp_.fill(".srch-dlg input", q)
+        sp_.wait_for_timeout(400)
+        return sp_.locator(".srch-res li a").evaluate_all("els => els.map(e => e.getAttribute('href'))")
+
+    r_zh = search("免費")
+    r_code = search("Intl.Segmenter")
+    r_smoke = search("Smoke 測試")
+    marks = sp_.locator(".srch-res mark").count()
+    sp_.keyboard.press("Escape")
+    closed = sp_.locator(".srch-dlg").count() == 0
+    a1 = api.get(f"{BASE}/api/search/0")
+    a2 = api.get(f"{BASE}/api/search/0")
+    ok("search: ⌘K dialog, 中文 + code term + new post, highlight, Esc", "/posts/workers-free-cms" in r_zh and "/posts/cjk-search-segmenter" in r_code and f"/posts/{slug}" in r_smoke and marks > 0 and closed, f"zh {r_zh[:3]} code {r_code[:3]} smoke {r_smoke[:2]} marks {marks}")
+    ok("search index served from cache (no per-query server work)", a1.status == 200 and a1.text() == a2.text() and cache_hdr(a2) in ("HIT", "STALE", "?"), f"cache {cache_hdr(a1)}→{cache_hdr(a2)}")
+    sp_.goto(f"{BASE}/search?q=Segmenter")
+    sp_.wait_for_selector(".srch-res li a[href='/posts/cjk-search-segmenter']", timeout=20000)
+    ok("/search page reads ?q= in the browser", True)
+
+    # Q5. friend links: CRUD + cron health check through the mock, 失聯 after 3 failures, notifications
+    pg.goto(f"{BASE}/admin/links")
+    for name, path, group in [("好站 OK", "/site/ok", "朋友"), ("只收 GET", "/site/head405", "朋友"), ("時好時壞", "/site/toggle", "技術")]:
+        pg.fill(".link-form input[name=name]", name)
+        pg.fill(".link-form input[name=url]", MOCK + path)
+        pg.fill(".link-form input[name=group]", group)
+        pg.fill(".link-form input[name=description]", f"{name} 的描述")
+        pg.click(".link-form button[type=submit]")
+        pg.wait_for_selector(f"text=已新增友鏈 {name}", timeout=15000)
+    c1 = cron("force=1&only=links")
+    links1 = api.get(f"{BASE}/links").text()
+    ok_cards = len(re.findall(r'data-status="ok"', links1))
+    links1b = api.get(f"{BASE}/links").text()
+    c2 = cron("force=1&only=links")  # no status change → /links must NOT regenerate
+    links2 = api.get(f"{BASE}/links").text()
+    ok("link check via cron (HEAD, GET fallback) → /links ok; unchanged run does not regenerate", ok_cards == 3 and links1b == links2 and c2["jobs"]["links"]["changed"] == 0, f"ok cards {ok_cards}, c1 {c1.get('jobs')}, same_html {links1b == links2}")
+    mock("/__state", {"toggle": "down"})
+    for _ in range(3):
+        cron("force=1&only=links")
+    links3 = api.get(f"{BASE}/links").text()
+    pg.goto(f"{BASE}/admin/notifications")
+    ntf = pg.locator("text=友鏈「時好時壞」失聯").count()
+    log = mock("/__log")
+    got_fallback = ["GET", "/site/head405"] in log["links"]
+    ok("3 failures → 失聯 (dimmed on /links) + in-site notification", 'class="link-card down"' in links3 and ntf >= 1 and got_fallback, f"notif {ntf}, GET fallback {got_fallback}")
+    mock("/__state", {"toggle": "ok"})
+    cron("force=1&only=links")
+    pg.goto(f"{BASE}/admin/links")
+    pg.locator("tr", has_text="好站 OK").locator("button", has_text="刪除").click()
+    pg.wait_for_selector("text=已移至回收桶", timeout=15000)
+    gone_link = "好站 OK" not in api.get(f"{BASE}/links").text()
+    ok("link recovers (down → ok) and delete → 回收桶 → /links updated", 'class="link-card down"' not in api.get(f"{BASE}/links").text() and gone_link)
+
+    # Q6. works + GitHub sync (mock API: 200 → ETag 304 → value change)
+    pg.goto(f"{BASE}/admin/works/new")
+    pg.fill("input[name=title]", "INKFRAME CMS")
+    pg.fill("input[name=slug]", "inkframe-cms")
+    pg.fill("input[name=summary]", "跑在 Workers 免費方案上的靜態 CMS")
+    pg.fill("input[name=tags]", "Next.js, Cloudflare")
+    pg.fill("textarea[name=description]", "所有讀者頁面皆為靜態輸出。\n\n原始碼 https://github.com/transfermer/inkframe")
+    pg.fill("input[name=repo]", "transfermer/inkframe")
+    pg.click("text=發布 →")
+    pg.wait_for_url(re.compile(r"/admin/works/\d+$"), timeout=30000)
+    w1 = api.get(f"{BASE}/works/inkframe-cms").text()
+    wl = api.get(f"{BASE}/works").text()
+    ok("work published with synced repo card (★ 42)", "★ 42" in w1 and "INKFRAME CMS" in wl and "TypeScript" in w1, "repo card" if "repo-card" in w1 else "no repo card")
+    w1b = api.get(f"{BASE}/works/inkframe-cms").text()
+    cron("force=1&only=works")
+    gh = mock("/__log")["github"]
+    w2 = api.get(f"{BASE}/works/inkframe-cms").text()
+    ok("GitHub sync: conditional request (If-None-Match → 304) leaves the page cached", gh and gh[-1]["inm"] and w1b == w2, f"last inm {gh[-1]['inm'] if gh else None}, same {w1b == w2}")
+    mock("/__state", {"stars": 99})
+    cron("force=1&only=works")
+    w3 = api.get(f"{BASE}/works/inkframe-cms").text()
+    ok("GitHub value change (★ 99) → work page regenerated", "★ 99" in w3)
+
+    # Q7. photo wall: album + browser Exif (GPS stripped by default) + lightbox Exif panel
+    if PHOTO:
+        pg.goto(f"{BASE}/admin/photos")
+        pg.fill(".album-form input[name=title]", "台北散步")
+        pg.fill(".album-form input[name=slug]", "taipei-walk")
+        pg.click(".album-form button[type=submit]")
+        pg.wait_for_url(re.compile(r"/admin/photos/\d+$"), timeout=20000)
+        pg.set_input_files("label.btn input[type=file]", PHOTO)
+        pg.wait_for_selector(".album-it", timeout=60000)
+        pg.locator(".album-it input").first.fill("傍晚的信義區")
+        pg.click("text=儲存相片")
+        pg.wait_for_selector("text=已儲存 1 張相片", timeout=20000)
+        ph = anon.new_page()
+        ph.goto(f"{BASE}/photos/taipei-walk")
+        img = ph.locator(".wall-it img").first
+        srcset = img.get_attribute("srcset") or ""
+        ph.locator(".wall-it button").first.click()
+        ph.wait_for_selector(".lb-exif", timeout=10000)
+        ex = ph.locator(".lb-exif").inner_text()
+        ok("photo wall: responsive img + lightbox Exif (camera/lens/focal/aperture/shutter/ISO/date), GPS stripped",
+           "640w" in srcset and "X-T5" in ex and "f/2.8" in ex and "1/250s" in ex and "ISO" in ex and "35 mm" in ex and "XF35mm" in ex and "拍攝時間" in ex and "位置" not in ex, ex.replace("\n", " | ")[:200])
+        ph.close()
+
+    # Phase 3a screenshots
+    def shot(name, url, full=True, prep=None):
+        s3 = ctx.new_page()
+        s3.goto(url, wait_until="networkidle")
+        if prep:
+            prep(s3)
+        s3.wait_for_timeout(700)
+        s3.screenshot(path=f"{SHOTS}/{name}.png", full_page=full)
+        s3.close()
+
+    pg.goto(f"{BASE}/admin/links")
+    pg.locator("tr", has_text="只收 GET").locator("button", has_text="刪除").click()
+    pg.wait_for_selector("text=已移至回收桶", timeout=15000)
+    shot("audit", f"{BASE}/admin/audit")
+    shot("trash", f"{BASE}/admin/trash")
+    shot("admin-links", f"{BASE}/admin/links")
+    shot("links", f"{BASE}/links")
+    shot("works", f"{BASE}/works")
+    shot("work-detail", f"{BASE}/works/inkframe-cms")
+
+    def open_search(p_):
+        p_.keyboard.press("Control+k")
+        p_.wait_for_selector(".srch-dlg input", timeout=10000)
+        p_.wait_for_selector(".srch-in >> text=篇", timeout=20000)
+        p_.fill(".srch-dlg input", "Workers 免費")
+        p_.wait_for_timeout(500)
+
+    shot("search-dialog", f"{BASE}/", full=False, prep=open_search)
+    if PHOTO:
+        shot("photo-wall", f"{BASE}/photos")
+        shot("photo-lightbox", f"{BASE}/photos/taipei-walk", full=False, prep=lambda p_: (p_.locator(".wall-it button").first.click(), p_.wait_for_selector(".lb-exif")))
 
     # Phase 2 screenshots
     gp.goto(f"{BASE}/posts/{slug}")
