@@ -288,6 +288,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
                 }}
                 onPickImage={pickImage}
                 onError={(m) => setMsg({ tone: "err", text: `內容解析錯誤，請切換到 Markdown 修正：${m}` })}
+                onNotice={(m) => setMsg({ tone: "err", text: m })}
               />
             </div>
           )}

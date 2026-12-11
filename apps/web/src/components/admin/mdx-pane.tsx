@@ -29,7 +29,8 @@ import {
   insertImage$,
   viewMode$,
 } from "@mdxeditor/editor";
-import { useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { looksLikeMarkdown, normalizePastedHtml, normalizePastedMarkdown } from "./paste";
 import { t } from "@/i18n/zh-Hant";
 import { MDX_COMPONENTS } from "@/lib/mdx/registry";
 
@@ -115,11 +116,70 @@ type Props = {
   onChange: (md: string) => void;
   onPickImage: () => Promise<{ src: string; alt: string } | null>;
   onError?: (msg: string) => void;
+  /** Non-parse notices (e.g. image upload failures); falls back to onError if not given. */
+  onNotice?: (msg: string) => void;
   editorRef: RefObject<MDXEditorMethods | null>;
 };
 
-export default function MdxPane({ markdown, mdx, onChange, onPickImage, onError, editorRef }: Props) {
+/** Pasted / dropped image files → browser-compress → media library → /m/<id> (same path as the picker). */
+async function uploadPastedImage(file: File): Promise<string> {
+  const [{ processImage, toUploadForm }, { uploadMedia }] = await Promise.all([import("@/lib/client/image"), import("@/server/actions/media")]);
+  const img = await processImage(file);
+  const r = await uploadMedia(toUploadForm(file, img));
+  if (!r.ok) throw new Error(r.error);
+  return `/m/${r.data.shortId}?w=1280`;
+}
+
+const SKIP = "__inkframePaste";
+
+export default function MdxPane({ markdown, mdx, onChange, onPickImage, onError, onNotice, editorRef }: Props) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const notify = onNotice ?? onError;
+
+  // Capture-phase paste hook: runs before Lexical's own listener on the contenteditable.
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const onPaste = (ev: ClipboardEvent) => {
+      if ((ev as unknown as Record<string, boolean>)[SKIP]) return;
+      const target = ev.target as HTMLElement | null;
+      // Only the rich-text surface; source mode and code blocks are CodeMirror and paste verbatim.
+      if (!target?.closest?.(".mdxeditor-rich-text-editor [contenteditable=true]") || target.closest(".cm-editor")) return;
+      const dt = ev.clipboardData;
+      if (!dt) return;
+      const html = dt.getData("text/html");
+      const text = dt.getData("text/plain");
+      if (!html && text && looksLikeMarkdown(text)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        try {
+          editorRef.current?.insertMarkdown(normalizePastedMarkdown(text));
+          return;
+        } catch {
+          // fall through to a plain-text paste below
+        }
+        const nd = new DataTransfer();
+        nd.setData("text/plain", text);
+        redispatch(target, nd);
+        return;
+      }
+      if (html) {
+        const clean = normalizePastedHtml(html, CODE_LANGS);
+        if (clean === null) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const nd = new DataTransfer();
+        nd.setData("text/html", clean);
+        if (text) nd.setData("text/plain", text);
+        redispatch(target, nd);
+      }
+    };
+    el.addEventListener("paste", onPaste, true);
+    return () => el.removeEventListener("paste", onPaste, true);
+  }, [editorRef]);
+
   return (
+    <div ref={wrap}>
     <MDXEditor
       ref={editorRef}
       markdown={markdown}
@@ -137,7 +197,14 @@ export default function MdxPane({ markdown, mdx, onChange, onPickImage, onError,
         thematicBreakPlugin(),
         linkPlugin(),
         linkDialogPlugin(),
-        imagePlugin(),
+        imagePlugin({
+          imageUploadHandler: (file) =>
+            uploadPastedImage(file).catch((e: unknown) => {
+              const m = e instanceof Error ? e.message : "上傳失敗";
+              notify?.(`圖片上傳失敗：${m}`);
+              throw e;
+            }),
+        }),
         tablePlugin(),
         codeBlockPlugin({ defaultCodeBlockLanguage: "ts" }),
         codeMirrorPlugin({ codeBlockLanguages: CODE_LANGS }),
@@ -146,5 +213,12 @@ export default function MdxPane({ markdown, mdx, onChange, onPickImage, onError,
         markdownShortcutPlugin(),
       ]}
     />
+    </div>
   );
+}
+
+function redispatch(target: HTMLElement, data: DataTransfer) {
+  const ev = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+  (ev as unknown as Record<string, boolean>)[SKIP] = true;
+  target.dispatchEvent(ev);
 }
