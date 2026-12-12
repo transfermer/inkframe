@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = decodeURIComponent((await params).slug);
   const [c, base] = await Promise.all([getTagBySlug(slug), siteBaseUrl()]);
   if (!c) return { title: "找不到標籤" };
-  return { title: `${t.site.tag}：${c.name}`, alternates: { canonical: `${base}/tag/${c.slug}` } };
+  return { title: `${t.site.tag}：${c.name}`, alternates: { canonical: `${base}/tag/${c.slug}`, types: { "application/rss+xml": `${base}/feed/tag/${c.slug}/rss`, "application/feed+json": `${base}/feed/tag/${c.slug}/json` } } };
 }
 
 export default async function TagPage({ params }: Props) {
@@ -31,6 +31,7 @@ export default async function TagPage({ params }: Props) {
           <div className="sec">
             <h2>{t.site.tag}</h2>
             <div className="mono muted" style={{ marginTop: 6 }}>{t.site.postsCount(list.total)}</div>
+            <div className="mono muted term-feeds" style={{ marginTop: 10 }}><a href={`/feed/tag/${encodeURIComponent(c.slug)}/rss`}>RSS</a> · <a href={`/feed/tag/${encodeURIComponent(c.slug)}/json`}>JSON</a></div>
           </div>
           <div className="list">
             <div className="row" style={{ gridTemplateColumns: "1fr" }}>

@@ -29,6 +29,8 @@ function permFor(type: string) {
       return "works.manage" as const;
     case "album":
       return "photos.manage" as const;
+    case "subscriber":
+      return "subscribers.manage" as const;
     default:
       return "settings.manage" as const;
   }

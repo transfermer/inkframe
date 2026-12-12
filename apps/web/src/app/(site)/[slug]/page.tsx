@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/site";
 import { fmtDate } from "@/lib/format";
 import { RenderHast } from "@/lib/mdx/render";
+import { BlocksView } from "@/components/blocks/view";
+import { parseDoc } from "@/lib/blocks/types";
+import { loadBlocksData } from "@/server/blocks";
 import { getNavPagesCached, getPublicPageCached, getSettingsCached, siteBaseUrl } from "@/server/cached";
 
 export const dynamicParams = true;
@@ -29,6 +32,19 @@ export default async function StaticPage({ params }: Props) {
   const slug = decodeURIComponent((await params).slug);
   const [page, settings, nav] = await Promise.all([getPublicPageCached(slug), getSettingsCached(), getNavPagesCached()]);
   if (!page) notFound();
+  if (page.type === "blocks") {
+    // Page builder: data for dynamic blocks is read here, i.e. only when the page is (re)generated.
+    const doc = parseDoc(page.source);
+    const data = await loadBlocksData(doc);
+    return (
+      <>
+        <SiteHeader active={page.slug} navPages={nav} nav={settings.nav} />
+        <main className="wrap blk-page" data-page-type="blocks">
+          <BlocksView doc={doc} data={data} tz={settings.site.timezone} />
+        </main>
+      </>
+    );
+  }
   return (
     <>
       <SiteHeader active={page.slug} navPages={nav} nav={settings.nav} />

@@ -21,6 +21,9 @@
     "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@inkframe/ui": "workspace:*",
     "@mdxeditor/editor": "^4.6.2",
     "@opennextjs/cloudflare": "^1.20.20",
@@ -49,7 +52,8 @@
     "server-only": "^0.0.1",
     "shiki": "^4.6.1",
     "unified": "^11.0.5",
-    "unist-util-visit": "^5.0.0"
+    "unist-util-visit": "^5.0.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",

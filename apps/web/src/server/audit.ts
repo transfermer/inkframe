@@ -115,5 +115,5 @@ export const AUDIT_VERB: Record<string, string> = {
   restore: "從回收桶還原", purge: "永久刪除", revision_restore: "還原版本", delete: "刪除", approve: "核准", spam: "標為垃圾",
   pending: "退回待審", trust: "信任", untrust: "取消信任", invite: "邀請", role: "變更角色", status: "變更狀態",
   revoke: "撤銷", upload: "上傳", bulk_status: "批次變更狀態", revalidate: "重新生成", clear: "清除", cleanup: "清理",
-  add: "新增", remove: "移除", toggle: "切換", sync: "同步", check: "檢查", export: "匯出", login: "登入",
+  add: "新增", remove: "移除", confirm: "確認訂閱", campaign_cancel: "停止寄送",  unsubscribe: "取消訂閱", resubscribe: "重新訂閱", toggle: "切換", sync: "同步", check: "檢查", export: "匯出", login: "登入",
 };

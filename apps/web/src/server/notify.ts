@@ -27,8 +27,36 @@ const inSite: NotificationChannel = {
   },
 };
 
-/** Stubs (disabled this phase): emailChannel, webPushChannel. */
-const CHANNELS: NotificationChannel[] = [inSite];
+/**
+ * Phase 3b: optional email to the site owner about pending comments (設定 notify.emailOwner,
+ * off by default). Sent in the background (waitUntil) so comment submission never waits on
+ * Resend; counts toward the same daily cap as subscriptions. WebPush remains a future channel.
+ */
+const ownerEmail: NotificationChannel = {
+  name: "owner-email",
+  async send(batch) {
+    const pending = batch.filter((n) => n.kind === "comment_pending");
+    if (!pending.length) return;
+    const [{ getSettings }, { getEnv, platform }, mail] = await Promise.all([import("./settings"), import("./db"), import("./mail")]);
+    const [settings, env] = await Promise.all([getSettings(), getEnv()]);
+    const cfg = mail.mailConfig(env);
+    if (!cfg || !settings.notify.emailOwner || !settings.notify.ownerEmail) return;
+    // one mail per comment, not per moderator (the in-site channel fans out per user)
+    const seen = new Set<string>();
+    const items = pending.filter((n) => (seen.has(n.title + n.body) ? false : (seen.add(n.title + n.body), true)));
+    platform.waitUntil(
+      (async () => {
+        const q = await mail.quota(settings);
+        if (q.left <= 0) return;
+        const base = (settings.site.url || env.SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+        const r = await mail.sendMails(cfg, env, [mail.ownerCommentMail(settings.site.title, base, settings.notify.ownerEmail, items)]);
+        if (!r.ok) console.error("[notify:owner-email]", r.status, r.error);
+      })(),
+    );
+  },
+};
+
+const CHANNELS: NotificationChannel[] = [inSite, ownerEmail];
 
 export async function notify(batch: OutgoingNotification[]) {
   for (const ch of CHANNELS) {

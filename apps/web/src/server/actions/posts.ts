@@ -11,6 +11,7 @@ import { posts, postRevisions, postTags, tags } from "../db/schema";
 import { purgeComments } from "../comments";
 import { FEED_PATHS, revalidateContent } from "../revalidate";
 import { audit } from "../audit";
+import { enqueuePostMail } from "../mail";
 import { syncPostSearch } from "../search";
 import { trashPost } from "../trash";
 import { act, UserError } from "./_util";
@@ -177,6 +178,8 @@ export async function savePost(input: PostInput) {
       purgeComments(id);
     }
     if (wasLive || isLive) await syncPostSearch(id);
+    // Phase 3b: first time public → one new-post mailing (sent by the cron, within the daily cap)
+    if (!wasLive && isLive) await enqueuePostMail(id).catch((e) => console.error("[mail] enqueue", e));
     if (input.intent !== "autosave") {
       const verb = !existing ? "create" : input.intent === "publish" ? (status === "scheduled" ? "schedule" : "publish") : input.intent === "unpublish" ? "unpublish" : "update";
       const pick = (r: Record<string, unknown> | undefined) => r && { title: r.title, slug: r.slug, status: r.status, visibility: r.visibility, categoryId: r.categoryId, publishedAt: r.publishedAt, seoTitle: r.seoTitle, seoDescription: r.seoDescription, ogImage: r.ogImage, cover: r.cover, commentsEnabled: r.commentsEnabled, excerpt: r.excerpt, source: r.source };
@@ -265,6 +268,7 @@ export async function bulkSetStatus(ids: number[], status: "draft" | "published"
       revalidateContent([...rows.map((p) => `/posts/${p.slug}`), ...FEED_PATHS]);
       for (const p of rows) purgeComments(p.id);
       for (const p of rows) await syncPostSearch(p.id, false);
+      if (status === "published") for (const p of rows) await enqueuePostMail(p.id).catch(() => false);
       const { purgeSearchIndex } = await import("../revalidate");
       purgeSearchIndex();
       await audit({ action: "post.bulk_status", entityType: "post", entityId: rows.map((p) => p.id).join(","), label: `${changed} 篇`, summary: `→ ${status}`, diff: Object.fromEntries(rows.filter((p) => p.status !== status).map((p) => [p.title.slice(0, 40), [p.status, status]])) });

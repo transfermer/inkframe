@@ -79,6 +79,7 @@ export async function saveSettingsAction<K extends SettingsKey>(key: K, value: A
     await saveSettings(key, clean as AllSettings[K]);
     // site / social / nav are baked into every static page; the rest only affect their own section
     if (key === "site" || key === "social" || key === "nav") revalidateContent();
+    if (key === "subscribe") (await import("next/cache")).revalidatePath("/subscribe/index");
     if (key === "links") {
       const { revalidateSection } = await import("../revalidate");
       await revalidateSection("links");

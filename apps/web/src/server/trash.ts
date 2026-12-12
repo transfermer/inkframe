@@ -2,13 +2,14 @@ import "server-only";
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import { getDb, getEnv } from "./db";
 import {
-  albumPhotos, albums, categories, comments, friendLinks, media, pages, postRevisions, posts, postTags, searchDocs, tags, trash, works,
+  albumPhotos, albums, categories, comments, friendLinks, media, pages, postRevisions, posts, postTags, searchDocs, subscribers, tags, trash, works,
 } from "./db/schema";
 import { purgeComments } from "./comments";
 import { FEED_PATHS, revalidateContent, revalidateSection } from "./revalidate";
 import { syncPageSearch, syncPostSearch, syncWorkSearch } from "./search";
 import { getSettings } from "./settings";
 import { getStorage } from "./storage";
+import { maskEmail } from "@/lib/format";
 
 /**
  * 回收桶 (recycle bin).
@@ -19,9 +20,9 @@ import { getStorage } from "./storage";
  * Restore puts the row back with the same id. Purge = the old hard delete.
  */
 
-export type TrashType = "post" | "page" | "media" | "category" | "tag" | "comment" | "link" | "work" | "album";
+export type TrashType = "post" | "page" | "media" | "category" | "tag" | "comment" | "link" | "work" | "album" | "subscriber";
 export const TRASH_LABEL: Record<TrashType, string> = {
-  post: "文章", page: "頁面", media: "媒體", category: "分類", tag: "標籤", comment: "留言", link: "友鏈", work: "作品", album: "相簿",
+  post: "文章", page: "頁面", media: "媒體", category: "分類", tag: "標籤", comment: "留言", link: "友鏈", work: "作品", album: "相簿", subscriber: "訂閱者",
 };
 
 type Actor = { id: string; name: string } | null;
@@ -134,6 +135,16 @@ export async function trashAlbum(id: number, actor: Actor) {
   return a;
 }
 
+/** Subscribers: full snapshot (incl. email, so a restore keeps the same token / unsubscribe link). */
+export async function trashSubscriber(id: number, actor: Actor) {
+  const db = await getDb();
+  const s = await db.select().from(subscribers).where(eq(subscribers.id, id)).get();
+  if (!s) return null;
+  await addRow("subscriber", id, maskEmail(s.email), { row: s }, actor);
+  await db.delete(subscribers).where(eq(subscribers.id, id));
+  return s;
+}
+
 async function albumPaths(ids: number[]) {
   if (!ids.length) return [];
   const db = await getDb();
@@ -242,6 +253,13 @@ export async function restoreTrash(trashId: number) {
       const ph = (s.photos ?? []).filter((p) => alive.includes(p.mediaId));
       if (ph.length) await db.insert(albumPhotos).values(ph).onConflictDoNothing();
       await revalidateSection("photos", [`/photos/${s.row.slug}`]);
+      break;
+    }
+    case "subscriber": {
+      const s = data as Snapshot<typeof subscribers.$inferSelect>;
+      const dup = await db.select({ id: subscribers.id }).from(subscribers).where(eq(subscribers.emailHash, s.row.emailHash)).get();
+      if (dup) throw new TrashError("此 Email 已重新訂閱，無法還原");
+      await db.insert(subscribers).values(s.row);
       break;
     }
     default:

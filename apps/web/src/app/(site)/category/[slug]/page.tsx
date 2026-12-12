@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = decodeURIComponent((await params).slug);
   const [c, base] = await Promise.all([getCategoryBySlug(slug), siteBaseUrl()]);
   if (!c) return { title: "找不到分類" };
-  return { title: `${t.site.category}：${c.name}`, description: c.description ?? undefined, alternates: { canonical: `${base}/category/${c.slug}` } };
+  return { title: `${t.site.category}：${c.name}`, description: c.description ?? undefined, alternates: { canonical: `${base}/category/${c.slug}`, types: { "application/rss+xml": `${base}/feed/category/${c.slug}/rss`, "application/feed+json": `${base}/feed/category/${c.slug}/json` } } };
 }
 
 export default async function CategoryPage({ params }: Props) {
@@ -31,6 +31,7 @@ export default async function CategoryPage({ params }: Props) {
           <div className="sec">
             <h2>{t.site.category}</h2>
             <div className="mono muted" style={{ marginTop: 6 }}>{t.site.postsCount(list.total)}</div>
+            <div className="mono muted term-feeds" style={{ marginTop: 10 }}><a href={`/feed/category/${encodeURIComponent(c.slug)}/rss`}>RSS</a> · <a href={`/feed/category/${encodeURIComponent(c.slug)}/json`}>JSON</a></div>
           </div>
           <div className="list">
             <div className="row" style={{ gridTemplateColumns: "1fr" }}>

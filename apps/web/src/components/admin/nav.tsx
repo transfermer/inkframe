@@ -34,7 +34,7 @@ export function AdminNav({ counts, user, perms }: {
         { href: "/admin/comments", label: n.comments, badge: counts.pending, perm: perms.comments },
         { href: "/admin/notifications", label: n.notifications, badge: counts.unread },
         { href: "/admin/links", label: n.links, count: counts.links, badge: counts.down, perm: perms.links },
-        { label: n.subscribers, soon: true }, // Phase 3b
+        { href: "/admin/subscribers", label: n.subscribers, count: counts.subscribers, perm: perms.subscribers },
       ],
     },
     {

@@ -2,6 +2,10 @@ import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { canOn } from "@/lib/rbac";
 import { RenderHast } from "@/lib/mdx/render";
+import { BlocksView } from "@/components/blocks/view";
+import { parseDoc } from "@/lib/blocks/types";
+import { loadBlocksData } from "@/server/blocks";
+import { getSettings } from "@/server/settings";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import { pages, posts } from "@/server/db/schema";
@@ -17,6 +21,16 @@ export default async function Preview({ params }: { params: Promise<{ kind: stri
     : undefined;
   if (!row) notFound();
   if (kind === "post" && !canOn(user, "edit", row.authorId)) notFound();
+  if (kind === "page" && "type" in row && row.type === "blocks") {
+    const doc = parseDoc(row.source);
+    const [data, settings] = await Promise.all([loadBlocksData(doc), getSettings()]);
+    return (
+      <div style={{ gridColumn: "1 / -1" }}>
+        <div className="top"><span className="crumb">預覽 · {row.status === "published" ? "已發布" : "草稿"}（未公開快取）</span><a className="btn sm" href={`/admin/pages/${id}`}>回到編輯</a></div>
+        <main className="wrap blk-page"><BlocksView doc={doc} data={data} tz={settings.site.timezone} /></main>
+      </div>
+    );
+  }
   return (
     <div style={{ gridColumn: "1 / -1" }}>
       <div className="top"><span className="crumb">預覽 · {row.status === "published" ? "已發布" : "草稿"}（未公開快取）</span><a className="btn sm" href={`/admin/${kind}s/${id}`}>回到編輯</a></div>

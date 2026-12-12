@@ -1,7 +1,6 @@
-import { Logo, Tag } from "@inkframe/ui";
+import { Logo } from "@inkframe/ui";
 import { t } from "@/i18n/zh-Hant";
-import { fmtDate, fmtTime, nowMs, pad2 } from "@/lib/format";
-import type { PostListItem } from "@/server/queries";
+import { fmtDate, fmtTime, nowMs } from "@/lib/format";
 import { DEFAULT_SETTINGS, type AllSettings, type NavSettings } from "@/server/settings";
 import { SearchLauncher } from "./search/launcher";
 import { RelTime } from "./rel-time";
@@ -41,34 +40,12 @@ export function SiteFooter({ settings }: { settings: AllSettings }) {
           {t.site.statusOk} · {t.site.generated} <RelTime at={at} fallback={`${fmtDate(at, "ymd", settings.site.timezone)} ${fmtTime(at, settings.site.timezone)}`} />
         </span>
         <span>
-          <a href="/rss.xml">RSS</a> · <a href="/atom.xml">Atom</a> · <a href="/feed.json">JSON</a> · © {new Date(at).getFullYear()} {settings.site.title}
+          <a href="/rss.xml">RSS</a> · <a href="/atom.xml">Atom</a> · <a href="/feed.json">JSON</a>{settings.nav.subscribe ? <> · <a href="/subscribe">訂閱</a></> : null} · © {new Date(at).getFullYear()} {settings.site.title}
         </span>
       </div>
     </footer>
   );
 }
 
-export function PostRows({ items, start = 1, tz }: { items: PostListItem[]; start?: number; tz: string }) {
-  if (!items.length) return <div className="empty">{t.site.noPosts}</div>;
-  return (
-    <>
-      {items.map((p, i) => (
-        <article className="row" key={p.id}>
-          <span className="n">{pad2(start + i)}</span>
-          <div>
-            <h3>
-              <a href={`/posts/${p.slug}`}>{p.title}</a>
-            </h3>
-            {p.excerpt ? <p>{p.excerpt}</p> : null}
-          </div>
-          <div className="tags">
-            {p.tags.slice(0, 3).map((tg) => (
-              <Tag key={tg.slug} href={`/tag/${tg.slug}`}>{tg.name}</Tag>
-            ))}
-          </div>
-          <div className="d">{fmtDate(p.publishedAt, "md", tz)}</div>
-        </article>
-      ))}
-    </>
-  );
-}
+
+export { PostRows } from "./post-rows";

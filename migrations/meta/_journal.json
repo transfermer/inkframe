@@ -29,6 +29,13 @@
       "when": 1796961832316,
       "tag": "0003_phase3a_audit_trash_search_links_works_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796965164454,
+      "tag": "0004_phase3b_subscriptions",
+      "breakpoints": true
     }
   ]
 }

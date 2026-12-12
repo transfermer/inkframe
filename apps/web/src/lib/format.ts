@@ -29,3 +29,10 @@ export function pad2(n: number) {
 
 /** Server components: current time (kept out of render bodies for the purity lint). */
 export const nowMs = () => Date.now();
+
+/** a••••@example.com — for logs, the recycle bin and the audit trail. */
+export function maskEmail(email: string) {
+  const [u, d] = email.split("@");
+  if (!d) return "••••";
+  return `${u.slice(0, 1)}${"•".repeat(Math.min(4, Math.max(1, u.length - 1)))}@${d}`;
+}

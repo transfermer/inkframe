@@ -9,7 +9,7 @@ import { emptyTrash, purgeTrashItems, restoreTrashItems } from "@/server/actions
 import type { AllSettings } from "@/server/settings";
 
 type Row = { id: number; entityType: string; entityId: string; label: string; deletedByName: string | null; deletedAt: number };
-const TYPE: Record<string, string> = { post: "文章", page: "頁面", media: "媒體", category: "分類", tag: "標籤", comment: "留言", link: "友鏈", work: "作品", album: "相簿" };
+const TYPE: Record<string, string> = { post: "文章", page: "頁面", media: "媒體", category: "分類", tag: "標籤", comment: "留言", link: "友鏈", work: "作品", album: "相簿", subscriber: "訂閱者" };
 
 export function TrashManager({ rows, tz, retention, canSettings }: { rows: Row[]; tz: string; retention: AllSettings["trash"]; canSettings: boolean }) {
   const router = useRouter();

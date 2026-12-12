@@ -10,13 +10,15 @@ import { FEED_PATHS, revalidateContent } from "../revalidate";
 import { audit } from "../audit";
 import { syncPageSearch } from "../search";
 import { trashPage } from "../trash";
+import { loadBlocksData, validateBlocksSource } from "../blocks";
+import { parseDoc } from "@/lib/blocks/types";
 import { act, UserError } from "./_util";
 
 export type PageInput = {
   id?: number;
   title: string;
   slug: string;
-  type: "mdx" | "markdown" | "html";
+  type: "mdx" | "markdown" | "html" | "blocks";
   source: string;
   hast: string | null;
   excerpt?: string | null;
@@ -35,7 +37,8 @@ export async function savePage(input: PageInput) {
   return act(async () => {
     const user = await requirePermission("page.manage");
     const db = await getDb();
-    checkSource(input.source);
+    if (input.type === "blocks") input = { ...input, source: validateBlocksSource(input.source), hast: null };
+    else checkSource(input.source);
     const now = Date.now();
     const slug = slugify(input.slug || input.title);
     if (!slug || !isValidSlug(slug) || RESERVED.has(slug)) throw new UserError("網址不可用（保留字或格式錯誤）");
@@ -45,10 +48,11 @@ export async function savePage(input: PageInput) {
       .where(input.id ? and(eq(pages.slug, slug), ne(pages.id, input.id)) : eq(pages.slug, slug))
       .get();
     if (dup) throw new UserError("網址已被其他頁面使用");
-    const hast = prepareHast(input.hast);
+    const hast = input.type === "blocks" ? null : prepareHast(input.hast);
     const existing = input.id ? await db.select().from(pages).where(eq(pages.id, input.id)).get() : undefined;
     if (input.id && !existing) throw new UserError("找不到頁面");
     if (existing?.deletedAt) throw new UserError("此頁面在回收桶中，請先還原");
+    if (existing && (existing.type === "blocks") !== (input.type === "blocks")) throw new UserError("區塊頁面與一般頁面不能互相轉換");
 
     if (existing && existing.status !== "draft" && input.intent === "autosave") {
       const version = await writeRevision({ entityType: "page", entityId: existing.id, title: input.title, source: input.source, hast, kind: "autosave", authorId: user.id });
@@ -134,3 +138,13 @@ export async function restorePageRevision(revisionId: number) {
     return { version, title: r.title, source: r.source };
   });
 }
+
+/** Page builder live preview: the rows dynamic blocks (posts / works / photos / links) would show. */
+export async function previewBlocksData(source: string) {
+  return act(async () => {
+    await requirePermission("page.manage");
+    if (source.length > 1_600_000) throw new UserError("頁面內容過大");
+    return loadBlocksData(parseDoc(source));
+  });
+}
+

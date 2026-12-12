@@ -6,9 +6,6 @@ import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 
-/** Phase 3b adds the subscribers table; until then the count is 0. */
-const SUBSCRIBER_COUNT = sql`0`;
-
 export const metadata: Metadata = { title: "管理後台", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
@@ -22,7 +19,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         (SELECT count(*) FROM notifications WHERE user_id = ${user.id} AND read_at IS NULL) AS unread,
         (SELECT count(*) FROM works) AS works, (SELECT count(*) FROM friend_links) AS links,
         (SELECT count(*) FROM friend_links WHERE status = 'down' AND hidden = 0) AS down, (SELECT count(*) FROM trash) AS trash,
-        ${SUBSCRIBER_COUNT} AS subscribers`,
+        (SELECT count(*) FROM subscribers WHERE status = 'confirmed') AS subscribers`,
   )) ?? { posts: 0, pages: 0, media: 0, pending: 0, unread: 0, works: 0, links: 0, down: 0, trash: 0, subscribers: 0 };
   return (
     <div className="adm">

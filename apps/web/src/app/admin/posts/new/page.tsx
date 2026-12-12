@@ -1,5 +1,5 @@
 import { ContentEditor } from "@/components/admin/content-editor";
-import { can } from "@/lib/rbac";
+import { can, canOn } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { ogContext } from "@/server/og-context";
 import { getDb } from "@/server/db";
@@ -17,7 +17,8 @@ export default async function NewPost() {
       categories={cats}
       revisions={[]}
       canPublish={can(user.role, "post.publish.own")}
-      canDelete={false}
+      // the button appears once the first save gives the post an id (the author is the current user)
+      canDelete={canOn(user, "delete", user.id)}
       og={og}
     />
   );

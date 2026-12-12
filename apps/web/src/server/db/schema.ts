@@ -468,6 +468,54 @@ export const albumPhotos = sqliteTable(
   (t) => [primaryKey({ columns: [t.albumId, t.mediaId] }), index("album_photos_media_idx").on(t.mediaId)],
 );
 
+// ── Phase 3b: email subscriptions (Resend) ─────────────────────────────────────
+
+/** Double opt-in subscribers. The raw email is needed to send; it is never shown publicly. */
+export const subscribers = sqliteTable(
+  "subscribers",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    email: text("email").notNull(),
+    emailHash: text("email_hash").notNull(),
+    status: text("status", { enum: ["pending", "confirmed", "unsubscribed"] }).notNull().default("pending"),
+    /** Random secret for the confirm + unsubscribe links (rotated on re-subscribe). */
+    token: text("token").notNull(),
+    /** { all: boolean, categories: slug[], tags: slug[] } */
+    scope: text("scope").notNull().default('{"all":true,"categories":[],"tags":[]}'),
+    ipHash: text("ip_hash"),
+    confirmSentAt: integer("confirm_sent_at"),
+    confirmedAt: integer("confirmed_at"),
+    unsubscribedAt: integer("unsubscribed_at"),
+    lastSentAt: integer("last_sent_at"),
+    sentCount: integer("sent_count").notNull().default(0),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("subscribers_email_uq").on(t.emailHash), uniqueIndex("subscribers_token_uq").on(t.token), index("subscribers_status_idx").on(t.status, t.id)],
+);
+
+/** One new-post mailing per post (ever). The cron walks confirmed subscribers by id (cursor). */
+export const mailCampaigns = sqliteTable(
+  "mail_campaigns",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    postId: integer("post_id").notNull(),
+    status: text("status", { enum: ["active", "done", "cancelled"] }).notNull().default("active"),
+    cursor: integer("cursor").notNull().default(0),
+    sent: integer("sent").notNull().default(0),
+    failed: integer("failed").notNull().default(0),
+    lastError: text("last_error"),
+    createdAt: integer("created_at").notNull().default(now),
+    finishedAt: integer("finished_at"),
+  },
+  (t) => [uniqueIndex("mail_campaigns_post_uq").on(t.postId), index("mail_campaigns_status_idx").on(t.status, t.id)],
+);
+
+/** Sent-mail counter per UTC day (Resend free tier: 100/day, 3,000/month). */
+export const mailDaily = sqliteTable("mail_daily", {
+  day: text("day").primaryKey(),
+  count: integer("count").notNull().default(0),
+});
+
 export type User = typeof users.$inferSelect;
 export type Post = typeof posts.$inferSelect;
 export type Page = typeof pages.$inferSelect;
@@ -482,3 +530,5 @@ export type TrashRow = typeof trash.$inferSelect;
 export type FriendLink = typeof friendLinks.$inferSelect;
 export type Work = typeof works.$inferSelect;
 export type Album = typeof albums.$inferSelect;
+export type Subscriber = typeof subscribers.$inferSelect;
+export type MailCampaign = typeof mailCampaigns.$inferSelect;

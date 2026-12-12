@@ -13,6 +13,9 @@ one-click revision restore → browser search (⌘K dialog, Chinese, code terms,
 index) → friend links (mock targets, cron health check, 失聯 after N failures + notification,
 /links regenerated only on status change) → works + GitHub sync (mock API, ETag 304, change →
 regenerate) → photo wall (album, browser Exif, GPS stripped, lightbox Exif panel).
+Phase 3b flow: email subscription (PoW form, double opt-in, Resend mock, daily cap + next-day spill,
+scope filter, RFC 8058 one-click unsubscribe) → category/tag feeds → block page builder (mouse drag,
+publish, static render, revision restore).
 Outbound fetches go to scripts/mock_outbound.py (argv[5], default http://127.0.0.1:9911).
 Run on a FRESH database (rate-limit windows are 10 minutes).
 """
@@ -433,6 +436,206 @@ with sync_playwright() as p:
         ok("photo wall: responsive img + lightbox Exif (camera/lens/focal/aperture/shutter/ISO/date), GPS stripped",
            "640w" in srcset and "X-T5" in ex and "f/2.8" in ex and "1/250s" in ex and "ISO" in ex and "35 mm" in ex and "XF35mm" in ex and "拍攝時間" in ex and "位置" not in ex, ex.replace("\n", " | ")[:200])
         ph.close()
+
+    # ═════════════ Phase 3b ═════════════
+    import xml.etree.ElementTree as ET
+    from datetime import datetime, timedelta, timezone
+
+    def mails_to(addr):
+        log = mock("/__log")
+        out = [e["body"] for e in log["emails"] if addr in e["body"].get("to", [])]
+        for bt in log["batches"]:
+            out += [m for m in bt["body"] if addr in m.get("to", [])]
+        return out
+
+    def wait_mail(addr, pred=lambda m: True, secs=20):
+        for _ in range(secs * 2):
+            ms = [m for m in mails_to(addr) if pred(m)]
+            if ms:
+                return ms[-1]
+            time.sleep(0.5)
+        return None
+
+    def token_of(m):
+        mm = re.search(r"[?&]t=([A-Za-z0-9_-]{20,64})", m.get("text", ""))
+        return mm.group(1) if mm else None
+
+    def sub_api(email, scope=None):
+        c = api.post(f"{BASE}/api/pow", data=json.dumps({"scope": "subscribe"}), headers=H).json()
+        nonce = solve(c["token"], c["difficulty"])
+        time.sleep(3.3)
+        body = {"email": email, "scope": scope or {"all": True}, "pow": {"token": c["token"], "nonce": nonce}}
+        return api.post(f"{BASE}/api/subscribe", data=json.dumps(body), headers=H)
+
+    cron("force=1&only=mail")  # the 10-minute cron would already have closed campaigns of earlier posts (no subscribers yet)
+    mock("/__reset", {})
+    TS = int(time.time())
+    A, B_, C = f"alice{TS}@example.com", f"bob{TS}@example.com", f"carol{TS}@example.com"
+
+    # S1. subscribe through the UI form (PoW in a Web Worker) → confirmation mail captured by the mock
+    sp = anon.new_page()
+    sp.on("pageerror", lambda e: print("pageerror(sub):", e, flush=True))
+    sp.goto(f"{BASE}/subscribe")
+    sp.wait_for_selector("[data-testid=subscribe] input[name=email]", timeout=20000)
+    sp.fill("[data-testid=subscribe] input[name=email]", A)
+    sp.wait_for_timeout(3600)
+    sp.click("[data-testid=subscribe] button[type=submit]")
+    sp.wait_for_selector("[data-testid=subscribe] .ok", timeout=60000)
+    cm = wait_mail(A, lambda m: "確認" in m.get("subject", ""))
+    hdrs = (cm or {}).get("headers", {})
+    ok("subscribe form (PoW) → confirmation mail via Resend mock with List-Unsubscribe headers",
+       cm is not None and token_of(cm) and hdrs.get("List-Unsubscribe", "").startswith("<") and hdrs.get("List-Unsubscribe-Post") == "List-Unsubscribe=One-Click",
+       f"subject {(cm or {}).get('subject')} headers {list(hdrs)}")
+    no_pow = api.post(f"{BASE}/api/subscribe", data=json.dumps({"email": "x@example.com", "pow": {"token": "x", "nonce": "0"}}), headers=H)
+    ok("subscribe without a valid PoW rejected", no_pow.status == 400, f"{no_pow.status}")
+
+    # S2. two more by API (carol only wants 分類 design) and confirm all three on /subscribe/confirm
+    rb = sub_api(B_)
+    rc = sub_api(C, {"all": False, "categories": ["design"], "tags": []})
+    cb = wait_mail(B_)
+    cc = wait_mail(C)
+    confirmed = 0
+    for m in [cm, cb, cc]:
+        if not m:
+            continue
+        sp.goto(f"{BASE}/subscribe/confirm?t={token_of(m)}")
+        sp.click("button:has-text('確認訂閱')")
+        sp.wait_for_selector("text=訂閱完成", timeout=20000)
+        confirmed += 1
+    pg.goto(f"{BASE}/admin/subscribers?status=confirmed")
+    rows_c = pg.locator("tr[data-status=confirmed]").evaluate_all("els => els.map(e => e.dataset.sub)")
+    ok("double opt-in: 3 confirmed via /subscribe/confirm (POST, GET never changes state)",
+       rb.status == 200 and rc.status == 200 and confirmed == 3 and {A, B_, C} <= set(rows_c), f"api {rb.status}/{rc.status} confirmed {confirmed} rows {rows_c}")
+
+    # S3. cap today to 4 (3 confirmation mails already counted) → 1 left
+    pg.goto(f"{BASE}/admin/subscribers")
+    pg.fill(".sub-settings input[name=dailyCap]", "4")
+    pg.click(".sub-settings button[type=submit]")
+    pg.wait_for_selector("text=已儲存訂閱設定", timeout=15000)
+
+    # S4. publish a new post → campaign queued
+    PT = f"訂閱通知測試 {TS}"
+    pg.goto(f"{BASE}/admin/posts/new")
+    pg.fill("textarea.title", PT)
+    pg.wait_for_selector(".if-mdx [contenteditable=true]", timeout=30000)
+    pg.locator(".if-mdx [contenteditable=true]").first.click()
+    pg.keyboard.type("這篇文章發布後會寄信給訂閱者。")
+    pg.click(".top >> text=發布 →")
+    pg.wait_for_selector("text=已發布", timeout=30000)
+    mpid = int(re.search(r"/admin/posts/(\d+)", pg.url).group(1))
+    pg.goto(f"{BASE}/admin/subscribers")
+    camp = pg.locator(f"[data-camp='{mpid}']").get_attribute("data-camp-status") if pg.locator(f"[data-camp='{mpid}']").count() else None
+    ok("first publish queues one mail campaign", camp == "active", f"campaign {camp}")
+
+    # S5. cron sends within the daily cap, rest deferred; next UTC day (mailday) finishes; scope respected
+    j1 = cron("force=1&only=mail").get("jobs", {}).get("mail", {})
+    j1 = j1.get("result", j1) if isinstance(j1, dict) else j1
+    is_post = lambda m: PT in m.get("subject", "")
+    sent1 = [a for a in (A, B_, C) if any(is_post(m) for m in mails_to(a))]
+    tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%d")
+    j2 = cron(f"force=1&only=mail&mailday={tomorrow}").get("jobs", {}).get("mail", {})
+    j2 = j2.get("result", j2) if isinstance(j2, dict) else j2
+    sent2 = [a for a in (A, B_, C) if any(is_post(m) for m in mails_to(a))]
+    pg.goto(f"{BASE}/admin/subscribers")
+    camp2 = pg.locator(f"[data-camp='{mpid}']").get_attribute("data-camp-status")
+    ok("cron: 1 mail within today's cap (deferred), rest on next UTC day, scope filter skips carol",
+       len(sent1) == 1 and set(sent2) == {A, B_} and camp2 == "done", f"j1 {j1} j2 {j2} sent1 {sent1} sent2 {sent2} camp {camp2}")
+    pm = wait_mail(A, is_post, 2)
+    ph = (pm or {}).get("headers", {})
+    ok("post mail carries List-Unsubscribe + List-Unsubscribe-Post", ph.get("List-Unsubscribe-Post") == "List-Unsubscribe=One-Click" and "/api/subscribe/unsubscribe?t=" in ph.get("List-Unsubscribe", ""), str(ph))
+
+    # S6. RFC 8058 one-click unsubscribe (cross-site POST from the mail provider, no Origin)
+    lu = ph.get("List-Unsubscribe", "<>")[1:-1]
+    one_click = BASE + "/api/subscribe/unsubscribe?" + lu.split("?", 1)[1] if "?" in lu else ""
+    other2 = b.new_context()
+    ur = other2.request.post(one_click, data="List-Unsubscribe=One-Click", headers={"content-type": "application/x-www-form-urlencoded"})
+    ug = other2.request.get(one_click, max_redirects=0)
+    other2.close()
+    pg.goto(f"{BASE}/admin/subscribers")
+    st_a = pg.locator(f"tr[data-sub='{A}']").get_attribute("data-status")
+    ok("one-click unsubscribe POST → 200, GET does not change state, admin shows 已取消", ur.status == 200 and ug.status in (302, 303, 307) and st_a == "unsubscribed", f"post {ur.status} get {ug.status} status {st_a}")
+
+    # S7. category / tag feeds (RSS, Atom, JSON Feed) are valid
+    feeds_ok, notes = True, []
+    for kind, s in [("category", "architecture"), ("tag", "nextjs")]:
+        for fmt in ("rss", "atom", "json"):
+            r = api.get(f"{BASE}/feed/{kind}/{s}/{fmt}")
+            n = 0
+            try:
+                if fmt == "json":
+                    d = r.json()
+                    n = len(d["items"]) if "jsonfeed.org" in d.get("version", "") else 0
+                else:
+                    root = ET.fromstring(r.body())
+                    n = len(root.findall("./channel/item")) if fmt == "rss" else len(root.findall("{http://www.w3.org/2005/Atom}entry"))
+            except Exception as e:
+                notes.append(f"{kind}/{fmt} parse {e}")
+            if r.status != 200 or n < 1:
+                feeds_ok = False
+            notes.append(f"{kind}/{fmt}:{r.status}/{n}")
+    bad = api.get(f"{BASE}/feed/tag/no-such-tag/rss").status
+    ok("category + tag feeds: RSS / Atom / JSON Feed parse with items; unknown → 404", feeds_ok and bad == 404, " ".join(notes) + f" unknown {bad}")
+
+    # ── page builder ──
+    pg.goto(f"{BASE}/admin/pages/new?type=blocks")
+    pg.wait_for_selector(".pb-list .pb-blk", timeout=30000)
+    pg.fill("textarea.pb-title", f"區塊頁測試 {TS}")
+    pg.fill("input[name=page-slug]", f"blocks-{TS}")
+    pg.click("button[data-pal=cta]")
+    pg.click("button[data-pal=posts]")
+    pg.keyboard.press("Escape")
+    pg.get_by_role("button", name="儲存", exact=True).click()
+    pg.wait_for_selector("text=已儲存 v", timeout=30000)
+    order = lambda: pg.locator(".pb-list > .pb-blk").evaluate_all("els => els.map(e => e.dataset.blk)")
+    before = order()
+    src = pg.locator(".pb-blk[data-blk=posts] .pb-handle").bounding_box()
+    dst = pg.locator(".pb-blk[data-blk=hero]").bounding_box()
+    pg.mouse.move(src["x"] + src["width"] / 2, src["y"] + src["height"] / 2)
+    pg.mouse.down()
+    pg.mouse.move(src["x"] + src["width"] / 2, src["y"] + src["height"] / 2 - 10, steps=4)
+    pg.mouse.move(dst["x"] + 40, dst["y"] + 8, steps=25)
+    pg.wait_for_timeout(300)
+    pg.mouse.up()
+    pg.wait_for_timeout(500)
+    after = order()
+    ok("page builder: real mouse drag reorders blocks (dnd-kit)", before == ["hero", "richtext", "cta", "posts"] and after == ["posts", "hero", "richtext", "cta"], f"{before} → {after}")
+    pg.wait_for_timeout(300)
+    pg.get_by_role("button", name="發布 →", exact=True).click()
+    try:
+        pg.wait_for_selector(".pb-list [role=status]:has-text('已發布 v')", timeout=30000)
+    except Exception:
+        st = pg.locator(".pb-list [role=status]").all_inner_texts()
+        pg.screenshot(path=f"{SHOTS}/debug-builder-publish.png")
+        print("builder publish status:", st, "buttons:", pg.locator(".pb-wrap .top button").all_inner_texts(), flush=True)
+        raise
+    fr = anon.new_page()
+    fr.goto(f"{BASE}/blocks-{TS}")
+    f_order = fr.locator("main[data-page-type=blocks] [data-block]").evaluate_all("els => els.filter(e => !e.parentElement.closest('[data-block]')).map(e => e.dataset.block)")
+    rows_n = fr.locator("[data-block=posts] .row").count()
+    ok("published block page renders blocks in order (posts rows from the static render)", f_order == ["posts", "hero", "richtext", "cta"] and rows_n >= 1, f"{f_order} rows {rows_n}")
+    pg.locator(".pb-revs .ver-restore").first.click()
+    pg.wait_for_selector("text=已還原至 v", timeout=20000)
+    fr.goto(f"{BASE}/blocks-{TS}")
+    f_order2 = fr.locator("main[data-page-type=blocks] [data-block]").evaluate_all("els => els.filter(e => !e.parentElement.closest('[data-block]')).map(e => e.dataset.block)")
+    fr.close()
+    ok("page builder revision restore regenerates the public page", order() == ["hero", "richtext", "cta", "posts"] and f_order2 == ["hero", "richtext", "cta", "posts"], f"editor {order()} front {f_order2}")
+
+    # Phase 3b screenshots (1440 wide)
+    pbid = re.search(r"/admin/pages/(\d+)", pg.url).group(1)
+    s5 = ctx.new_page()
+    s5.goto(f"{BASE}/admin/pages/{pbid}", wait_until="networkidle")
+    s5.wait_for_selector(".pb-list .pb-blk", timeout=30000)
+    s5.locator(".pb-blk[data-blk=cta] .pb-bh b").click()
+    s5.wait_for_timeout(1200)
+    s5.screenshot(path=f"{SHOTS}/page-builder.png", full_page=False)
+    s5.close()
+    for name, url, full in [("page-blocks-front", f"{BASE}/blocks-{TS}", True), ("subscribers", f"{BASE}/admin/subscribers", True), ("subscribe-form", f"{BASE}/subscribe", True)]:
+        s4 = ctx.new_page()
+        s4.goto(url, wait_until="networkidle")
+        s4.wait_for_timeout(800)
+        s4.screenshot(path=f"{SHOTS}/{name}.png", full_page=full)
+        s4.close()
+    sp.close()
 
     # Phase 3a screenshots
     def shot(name, url, full=True, prep=None):

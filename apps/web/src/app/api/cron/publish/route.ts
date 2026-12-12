@@ -5,6 +5,7 @@ import { runPhase3Jobs } from "@/server/cron";
 import { getDb, getEnv } from "@/server/db";
 import { posts } from "@/server/db/schema";
 import { FEED_PATHS, revalidateContent } from "@/server/revalidate";
+import { enqueuePostMail } from "@/server/mail";
 import { syncPostSearch } from "@/server/search";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,8 @@ export const dynamic = "force-dynamic";
 /**
  * Internal: invoked by the Worker Cron Trigger (worker.ts, every 10 min) or a host cron
  * (Docker). Not a public API. Query: ?force=1 runs every job now ignoring intervals,
- * ?only=links,works,search,mail,cleanup limits the jobs (tests / manual runs).
+ * ?only=links,works,search,mail,cleanup limits the jobs (tests / manual runs),
+ * ?mailday=YYYY-MM-DD counts the mail cap on that UTC day (tests the spill to the next day).
  */
 export async function POST(req: NextRequest) {
   const env = await getEnv();
@@ -25,9 +27,10 @@ export async function POST(req: NextRequest) {
   if (due.length) {
     revalidateContent([...due.map((p) => `/posts/${p.slug}`), ...FEED_PATHS]);
     for (const p of due) await syncPostSearch(p.id, p === due[due.length - 1]);
+    for (const p of due) await enqueuePostMail(p.id).catch((e) => console.error("[cron] enqueue mail", e));
   }
   const sp = req.nextUrl.searchParams;
   const hourly = new Date(now).getUTCMinutes() < 10 || sp.get("cleanup") === "1";
-  const jobs = await runPhase3Jobs({ force: sp.get("force") === "1", only: sp.get("only"), hourly });
+  const jobs = await runPhase3Jobs({ force: sp.get("force") === "1", only: sp.get("only"), hourly, mailDay: sp.get("mailday") });
   return NextResponse.json({ published: due.length, cleanup: hourly, jobs });
 }

@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { ContentEditor } from "@/components/admin/content-editor";
+import { PageBuilderLoader } from "@/components/admin/page-builder-loader";
+import { builderOptions } from "@/server/builder-options";
 import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { listRevisionsFor } from "@/server/content";
@@ -16,6 +18,17 @@ export default async function EditPage({ params }: { params: Promise<{ id: strin
   if (!p) notFound();
   if (p.deletedAt) return <div className="adm-body"><div className="err">此頁面已移至回收桶。</div><p style={{ marginTop: 12 }}><a className="btn sm" href="/admin/trash">前往回收桶還原 →</a></p></div>;
   const revs = await listRevisionsFor("page", id);
+  if (p.type === "blocks") {
+    const { options, tz } = await builderOptions();
+    return (
+      <PageBuilderLoader
+        initial={{ id: p.id, title: p.title, slug: p.slug, source: p.source, status: p.status, visibility: p.visibility, excerpt: p.excerpt, seoTitle: p.seoTitle, seoDescription: p.seoDescription, ogImage: p.ogImage, showInNav: p.showInNav, navOrder: p.navOrder, updatedAt: p.updatedAt }}
+        revisions={revs}
+        options={options}
+        tz={tz}
+      />
+    );
+  }
   return (
     <ContentEditor
       kind="page"

@@ -16,18 +16,19 @@ export default async function PagesList() {
   return (
     <>
       <Top crumb={t.admin.nav.pages}>
+        <LinkButton href="/admin/pages/new?type=blocks">＋ 區塊頁面</LinkButton>
         <LinkButton primary href="/admin/pages/new">{t.admin.actions.newPage}</LinkButton>
       </Top>
       <div className="adm-body">
         <h1>{t.admin.nav.pages}</h1>
-        <p className="help" style={{ marginBottom: 16 }}>頁面支援 MDX / Markdown / 原始 HTML。刪除的頁面會先移到回收桶。</p>
+        <p className="help" style={{ marginBottom: 16 }}>頁面支援 MDX / Markdown / 原始 HTML，或用區塊編輯器拖放組合（blocks）。刪除的頁面會先移到回收桶。</p>
         <table className="tbl">
           <thead><tr><th>標題</th><th>類型</th><th>狀態</th><th>導覽列</th><th>更新</th></tr></thead>
           <tbody>
             {rows.map((p) => (
               <tr key={p.id}>
                 <td><a className="t" href={`/admin/pages/${p.id}`}>{p.title}</a><div className="mono muted" style={{ marginTop: 4 }}>/{p.slug}</div></td>
-                <td className="mono">{p.type}</td>
+                <td className="mono">{p.type === "blocks" ? "區塊" : p.type}</td>
                 <td className="mono"><Dot tone={p.status === "published" ? "on" : "off"} />{t.admin.status[p.status]}</td>
                 <td className="mono">{p.showInNav ? `是 · ${p.navOrder}` : "—"}</td>
                 <td className="mono">{fmtDate(p.updatedAt, "full")}</td>

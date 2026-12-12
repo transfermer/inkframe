@@ -117,13 +117,16 @@ export async function listAllPublicUrls() {
   return { posts: p, pages: pg, categories: cats, tags: tg };
 }
 
-export async function listFeedPosts(limit = 20) {
+export async function listFeedPosts(limit = 20, filter: { categoryId?: number; tagId?: number } = {}) {
   const db = await getDb();
+  const where = [publicPost(Date.now())];
+  if (filter.categoryId) where.push(eq(posts.categoryId, filter.categoryId));
+  if (filter.tagId) where.push(sql`${posts.id} IN (SELECT post_id FROM post_tags WHERE tag_id = ${filter.tagId})`);
   return db
     .select({ title: posts.title, slug: posts.slug, excerpt: posts.excerpt, hast: posts.hast, publishedAt: posts.publishedAt, updatedAt: posts.updatedAt, author: users.name })
     .from(posts)
     .leftJoin(users, eq(users.id, posts.authorId))
-    .where(publicPost(Date.now()))
+    .where(and(...where))
     .orderBy(desc(posts.publishedAt))
     .limit(limit)
     .all();
