@@ -29,7 +29,7 @@ export const zhHant = {
     nav: {
       dashboard: "儀表板", posts: "文章", pages: "頁面", works: "作品", media: "媒體庫", taxonomy: "分類與標籤",
       comments: "評論", notifications: "通知", links: "友鏈", subscribers: "訂閱者", photos: "相簿", trash: "回收桶",
-      analytics: "統計", security: "安全與封鎖", audit: "稽核日誌", diagnostics: "診斷", users: "使用者與權限", settings: "設定",
+      analytics: "統計", security: "安全與封鎖", audit: "稽核日誌", diagnostics: "系統診斷", backup: "備份與還原", users: "使用者與權限", settings: "設定",
       account: "我的帳號",
     },
     soon: "即將推出",

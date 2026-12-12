@@ -11,6 +11,8 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
+  // Phase 4: version id / tag shown on 系統診斷 (free, no network).
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
 
   // Self reference used by the OpenNext memory queue.
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "inkframe" }],
@@ -47,4 +49,5 @@
   // Secrets (wrangler secret put …): SETUP_TOKEN, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET,
   // GITHUB_STORAGE_TOKEN, CRON_SECRET, POW_SECRET (Phase 2, recommended), (optional) S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY,
   // (optional, Phase 3) GITHUB_SYNC_TOKEN — works ↔ GitHub repo sync above 60 req/h
+  // (optional, Phase 4) BACKUP_GITHUB_TOKEN — automatic backup push (fine-grained token, Contents read/write on the backup repo only)
 }

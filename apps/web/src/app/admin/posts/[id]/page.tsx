@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { ContentEditor } from "@/components/admin/content-editor";
-import { canOn } from "@/lib/rbac";
+import { can, canOn } from "@/lib/rbac";
+import { pathViews } from "@/server/analytics";
+import { getSettings } from "@/server/settings";
 import { requireUserPage } from "@/server/auth/session";
 import { ogContext } from "@/server/og-context";
 import { listRevisionsFor } from "@/server/content";
@@ -19,11 +21,13 @@ export default async function EditPost({ params }: { params: Promise<{ id: strin
   if (!canOn(user, "edit", post.authorId)) {
     return <div className="adm-body"><div className="err">你沒有編輯此文章的權限。</div></div>;
   }
-  const [cats, tagRows, revs, og] = await Promise.all([
+  const showViews = can(user.role, "analytics.view") && post.status === "published";
+  const [cats, tagRows, revs, og, views] = await Promise.all([
     db.select({ id: categories.id, name: categories.name, parentId: categories.parentId }).from(categories).orderBy(categories.sort, categories.name).all(),
     db.select({ name: tags.name }).from(postTags).innerJoin(tags, eq(tags.id, postTags.tagId)).where(eq(postTags.postId, id)).all(),
     listRevisionsFor("post", id),
     ogContext(user.role),
+    showViews ? getSettings().then((s) => pathViews(`/posts/${post.slug}`, s.site.timezone)) : Promise.resolve(null),
   ]);
   return (
     <ContentEditor
@@ -39,6 +43,7 @@ export default async function EditPost({ params }: { params: Promise<{ id: strin
       canPublish={canOn(user, "publish", post.authorId)}
       canDelete={canOn(user, "delete", post.authorId)}
       og={og}
+      views={views}
     />
   );
 }

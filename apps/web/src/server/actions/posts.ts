@@ -203,16 +203,30 @@ export async function deletePost(id: number) {
   });
 }
 
+/** Phase 4 RBAC: revisions are readable only by someone who may edit the entity. */
+async function assertCanReadRevisions(user: Awaited<ReturnType<typeof requireUser>>, entityType: string, entityId: number) {
+  const db = await getDb();
+  if (entityType === "page") {
+    if (!can(user.role, "page.manage")) throw new UserError("權限不足");
+    return;
+  }
+  if (entityType !== "post") throw new UserError("找不到版本");
+  const p = await db.select({ authorId: posts.authorId }).from(posts).where(eq(posts.id, entityId)).get();
+  if (!p) throw new UserError("找不到文章");
+  if (!canOn(user, "edit", p.authorId)) throw new UserError("權限不足");
+}
+
 export async function getRevisions(entityType: "post" | "page", entityId: number) {
   return act(async () => {
-    await requireUser();
+    const user = await requireUser();
+    await assertCanReadRevisions(user, entityType, entityId);
     return listRevisionsFor(entityType, entityId);
   });
 }
 
 export async function getRevisionSource(revisionId: number) {
   return act(async () => {
-    await requireUser();
+    const user = await requireUser();
     const db = await getDb();
     const r = await db
       .select({ id: postRevisions.id, version: postRevisions.version, title: postRevisions.title, source: postRevisions.source, entityType: postRevisions.entityType, entityId: postRevisions.entityId, createdAt: postRevisions.createdAt, kind: postRevisions.kind })
@@ -220,6 +234,7 @@ export async function getRevisionSource(revisionId: number) {
       .where(eq(postRevisions.id, revisionId))
       .get();
     if (!r) throw new UserError("找不到版本");
+    await assertCanReadRevisions(user, r.entityType, r.entityId);
     return r;
   });
 }

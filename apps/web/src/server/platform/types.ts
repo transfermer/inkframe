@@ -23,6 +23,10 @@ export type AppEnv = {
   /** Phase 3b: email via Resend. Both required to send; otherwise subscriptions are hidden. */
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
+  /** Phase 4: optional token for the automatic backup push (fine-grained, Contents read/write on the backup repo only). */
+  BACKUP_GITHUB_TOKEN?: string;
+  /** Cloudflare version metadata binding (wrangler.jsonc version_metadata). */
+  CF_VERSION_METADATA?: { id: string; tag?: string; timestamp?: string };
   /** Tests only: API base overrides + allow outbound fetches to private addresses. */
   GITHUB_API_BASE?: string;
   RESEND_API_BASE?: string;

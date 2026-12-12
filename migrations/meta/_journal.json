@@ -36,6 +36,13 @@
       "when": 1796965164454,
       "tag": "0004_phase3b_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797101092284,
+      "tag": "0005_phase4_analytics_ops",
+      "breakpoints": true
     }
   ]
 }

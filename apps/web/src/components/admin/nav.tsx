@@ -6,7 +6,7 @@ import { t } from "@/i18n/zh-Hant";
 
 type Item = { href?: string; label: string; count?: number; badge?: number; soon?: boolean; perm?: boolean };
 
-export type NavPerms = { users: boolean; settings: boolean; comments: boolean; security: boolean; links: boolean; works: boolean; photos: boolean; audit: boolean; subscribers: boolean };
+export type NavPerms = { users: boolean; settings: boolean; comments: boolean; security: boolean; links: boolean; works: boolean; photos: boolean; audit: boolean; subscribers: boolean; analytics: boolean; diagnostics: boolean; backup: boolean };
 
 export function AdminNav({ counts, user, perms }: {
   counts: { posts: number; pages: number; media: number; pending: number; unread: number; works: number; links: number; down: number; trash: number; subscribers: number };
@@ -40,11 +40,12 @@ export function AdminNav({ counts, user, perms }: {
     {
       title: t.admin.groups.system,
       items: [
-        { label: n.analytics, soon: true },
+        { href: "/admin/analytics", label: n.analytics, perm: perms.analytics },
         { href: "/admin/security", label: n.security, perm: perms.security },
         { href: "/admin/audit", label: n.audit, perm: perms.audit },
         { href: "/admin/trash", label: n.trash, count: counts.trash },
-        { label: n.diagnostics, soon: true },
+        { href: "/admin/backup", label: n.backup, perm: perms.backup },
+        { href: "/admin/diagnostics", label: n.diagnostics, perm: perms.diagnostics },
         { href: "/admin/users", label: n.users, perm: perms.users },
         { href: "/admin/settings", label: n.settings, perm: perms.settings },
         { href: "/admin/account", label: n.account },

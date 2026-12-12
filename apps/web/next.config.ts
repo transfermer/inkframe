@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 
 /**
  * INKFRAME_TARGET selects the platform adapter at build time:
@@ -10,6 +11,8 @@ import path from "node:path";
  */
 const target = process.env.INKFRAME_TARGET === "node" ? "node" : "cloudflare";
 const platformFile = `./src/server/platform/${target}.ts`;
+/** Phase 4 (系統診斷): version info baked in at build time. Set INKFRAME_COMMIT=$(git rev-parse --short HEAD) when building. */
+const appVersion = (JSON.parse(readFileSync(path.join(import.meta.dirname, "package.json"), "utf8")) as { version?: string }).version ?? "0.0.0";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -43,7 +46,12 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(import.meta.dirname, "../../"),
   transpilePackages: ["@inkframe/ui"],
   serverExternalPackages: target === "node" ? ["better-sqlite3"] : [],
-  env: { INKFRAME_TARGET: target },
+  env: {
+    INKFRAME_TARGET: target,
+    INKFRAME_VERSION: appVersion,
+    INKFRAME_COMMIT: (process.env.INKFRAME_COMMIT || process.env.GITHUB_SHA || "").slice(0, 12) || "unknown",
+    INKFRAME_BUILT_AT: new Date().toISOString(),
+  },
   images: { unoptimized: true },
   turbopack: {
     root: path.join(import.meta.dirname, "../../"),

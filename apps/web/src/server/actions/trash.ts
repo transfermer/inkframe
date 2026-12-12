@@ -5,36 +5,11 @@ import { requirePermission, requireUser } from "../auth/session";
 import { audit } from "../audit";
 import { getDb } from "../db";
 import { trash } from "../db/schema";
-import { can } from "@/lib/rbac";
+import { can, trashPermFor } from "@/lib/rbac";
 import { purgeTrash, restoreTrash, TRASH_LABEL, TrashError, type TrashType } from "../trash";
 import { act, UserError } from "./_util";
 
-/** Who may restore / purge a bin item: the permission that could delete it. */
-function permFor(type: string) {
-  switch (type) {
-    case "post":
-      return "post.delete.any" as const;
-    case "page":
-      return "page.manage" as const;
-    case "media":
-      return "media.manage.any" as const;
-    case "category":
-    case "tag":
-      return "taxonomy.manage" as const;
-    case "comment":
-      return "comments.moderate" as const;
-    case "link":
-      return "links.manage" as const;
-    case "work":
-      return "works.manage" as const;
-    case "album":
-      return "photos.manage" as const;
-    case "subscriber":
-      return "subscribers.manage" as const;
-    default:
-      return "settings.manage" as const;
-  }
-}
+const permFor = trashPermFor;
 
 async function rows(ids: number[]) {
   const db = await getDb();

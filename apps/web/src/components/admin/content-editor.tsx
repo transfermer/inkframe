@@ -54,6 +54,8 @@ type Props = {
   canDelete: boolean;
   /** Browser OG card generation (posts): site title + host for the card; skipped without upload permission. */
   og?: { site: string; host: string; canUpload: boolean };
+  /** Phase 4: page views of this post (shown with analytics.view). */
+  views?: { total: number; d30: number; u30: number } | null;
 };
 
 const toLocalInput = (ms: number | null) => {
@@ -77,7 +79,7 @@ function catTree(cats: Cat[]) {
   return out;
 }
 
-export function ContentEditor({ kind, initial, categories = [], revisions: initialRevs, canPublish, canDelete, og }: Props) {
+export function ContentEditor({ kind, initial, categories = [], revisions: initialRevs, canPublish, canDelete, og, views }: Props) {
   const e = t.admin.editor;
   const editorRef = useRef<MDXEditorMethods | null>(null);
   const [id, setId] = useState(initial.id);
@@ -445,6 +447,17 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
             </>
           ) : null}
         </Panel>
+
+        {views ? (
+          <Panel title="瀏覽">
+            <div className="pv-kv mono" data-testid="post-views">
+              <div><span>近 30 天</span><b>{views.d30}</b></div>
+              <div><span>不重複（30 天）</span><b>{views.u30}</b></div>
+              <div><span>累計</span><b>{views.total}</b></div>
+            </div>
+            <a className="mono" href="/admin/analytics" style={{ fontSize: 12 }}>完整統計 →</a>
+          </Panel>
+        ) : null}
 
         <Panel title={e.versionsPanel} last>
           {revs.length ? (

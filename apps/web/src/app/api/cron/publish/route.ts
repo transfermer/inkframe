@@ -7,6 +7,7 @@ import { posts } from "@/server/db/schema";
 import { FEED_PATHS, revalidateContent } from "@/server/revalidate";
 import { enqueuePostMail } from "@/server/mail";
 import { syncPostSearch } from "@/server/search";
+import { recordCronRun } from "@/server/ops";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
   }
   const sp = req.nextUrl.searchParams;
   const hourly = new Date(now).getUTCMinutes() < 10 || sp.get("cleanup") === "1";
-  const jobs = await runPhase3Jobs({ force: sp.get("force") === "1", only: sp.get("only"), hourly, mailDay: sp.get("mailday") });
-  return NextResponse.json({ published: due.length, cleanup: hourly, jobs });
+  const t1 = Date.now();
+  const { out: jobs, timings } = await runPhase3Jobs({ force: sp.get("force") === "1", only: sp.get("only"), hourly, mailDay: sp.get("mailday") });
+  const all = { publish: { ms: t1 - now, ok: true, summary: `published=${due.length}` }, ...timings };
+  await recordCronRun(now, Date.now() - now, all).catch((e) => console.error("[cron] record run", e));
+  return NextResponse.json({ published: due.length, cleanup: hourly, jobs, timings: all });
 }

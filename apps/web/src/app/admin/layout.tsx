@@ -30,6 +30,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           users: can(user.role, "users.manage"), settings: can(user.role, "settings.manage"), comments: can(user.role, "comments.moderate"),
           security: can(user.role, "security.manage"), links: can(user.role, "links.manage"), works: can(user.role, "works.manage"),
           photos: can(user.role, "photos.manage"), audit: can(user.role, "audit.view"), subscribers: can(user.role, "subscribers.manage"),
+          analytics: can(user.role, "analytics.view"), diagnostics: can(user.role, "diagnostics.view"), backup: can(user.role, "backup.manage"),
         }}
       />
       <div className="adm-main">{children}</div>

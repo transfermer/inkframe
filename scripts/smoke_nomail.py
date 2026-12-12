@@ -1,7 +1,8 @@
 """
 INKFRAME: subscriptions OFF check (RESEND_API_KEY / RESEND_FROM absent).
   python3 scripts/smoke_nomail.py <base> <SETUP_TOKEN>
-/subscribe shows no form, POST /api/subscribe → 404, admin shows the configuration warning.
+/subscribe shows no form, POST /api/subscribe → 404, admin shows the configuration warning;
+Phase 4: automatic backup skipped without BACKUP_GITHUB_TOKEN, diagnostics checklist.
 """
 import json
 import re
@@ -36,6 +37,13 @@ with sync_playwright() as p:
         pg.goto(f"{BASE}/auth/dev")
     pg.goto(f"{BASE}/admin/subscribers")
     ok("no secrets: admin shows the RESEND_API_KEY / RESEND_FROM warning", pg.locator("text=尚未設定寄信服務").count() == 1)
+    # Phase 4: without BACKUP_GITHUB_TOKEN the automatic backup is off (manual download still works)
+    j = ctx.request.post(f"{BASE}/api/cron/publish?only=backup&force=1", headers={"x-cron-secret": "local-cron-secret"}).json()
+    pg.goto(f"{BASE}/admin/backup")
+    meta = ctx.request.get(f"{BASE}/admin/backup/export?op=meta")
+    ok("no secrets: automatic backup skipped (no token), status shown, manual export works", j["jobs"]["backup"].get("skipped") == "no-token" and pg.locator("text=未設定 BACKUP_GITHUB_TOKEN").count() >= 1 and meta.status == 200 and meta.json().get("format") == "inkframe-backup", json.dumps(j["jobs"]["backup"]))
+    pg.goto(f"{BASE}/admin/diagnostics")
+    ok("no secrets: diagnostics lists BACKUP_GITHUB_TOKEN / RESEND_* as not set", pg.locator("tr[data-secret=BACKUP_GITHUB_TOKEN][data-set=false]").count() == 1 and pg.locator("tr[data-secret=RESEND_API_KEY][data-set=false]").count() == 1)
     b.close()
 
 failed = [x for x in results if not x[1]]

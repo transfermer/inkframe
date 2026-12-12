@@ -16,7 +16,7 @@ const num = (v: unknown, min: number, max: number, dflt: number) => {
 export async function saveSettingsAction<K extends SettingsKey>(key: K, value: AllSettings[K]) {
   return act(async () => {
     await requirePermission("settings.manage");
-    if (!["site", "social", "storage", "media", "trash", "links", "works", "photos", "nav", "subscribe", "notify"].includes(key)) throw new UserError("未知設定");
+    if (!["site", "social", "storage", "media", "trash", "links", "works", "photos", "nav", "subscribe", "notify", "analytics", "backup"].includes(key)) throw new UserError("未知設定");
     const prev = (await getSettings())[key];
     let clean: unknown = value;
     if (key === "site") {
@@ -76,9 +76,23 @@ export async function saveSettingsAction<K extends SettingsKey>(key: K, value: A
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Email 格式不正確");
       clean = { emailOwner: !!v.emailOwner, ownerEmail: email };
     }
+    if (key === "analytics") {
+      const v = value as AllSettings["analytics"];
+      clean = { enabled: !!v.enabled, retentionDays: num(v.retentionDays, 7, 3650, 400), weeklyReport: !!v.weeklyReport, excludeSignedIn: !!v.excludeSignedIn };
+    }
+    if (key === "backup") {
+      const v = value as AllSettings["backup"];
+      const repo = str(v.repo, 140).trim();
+      if (repo && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) throw new UserError("備份 repo 格式應為 owner/name");
+      const branch = str(v.branch, 100).trim() || "main";
+      if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.includes("..")) throw new UserError("分支名稱不正確");
+      const dir = str(v.dir, 100).trim().replace(/^\/+|\/+$/g, "");
+      if (dir && (!/^[A-Za-z0-9._/-]+$/.test(dir) || dir.includes(".."))) throw new UserError("資料夾名稱不正確");
+      clean = { enabled: !!v.enabled, repo, branch, dir, intervalHours: num(v.intervalHours, 1, 24 * 30, 24), includeMedia: !!v.includeMedia };
+    }
     await saveSettings(key, clean as AllSettings[K]);
     // site / social / nav are baked into every static page; the rest only affect their own section
-    if (key === "site" || key === "social" || key === "nav") revalidateContent();
+    if (key === "site" || key === "social" || key === "nav" || key === "analytics") revalidateContent();
     if (key === "subscribe") (await import("next/cache")).revalidatePath("/subscribe/index");
     if (key === "links") {
       const { revalidateSection } = await import("../revalidate");

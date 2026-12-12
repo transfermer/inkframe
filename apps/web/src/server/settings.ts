@@ -68,10 +68,33 @@ export type SubscribeSettings = {
   subscribeLimit: number;
 };
 export type NotifySettings = { emailOwner: boolean; ownerEmail: string };
+/** Phase 4 */
+export type AnalyticsSettings = {
+  enabled: boolean;
+  /** Days of daily counters kept (older rows deleted by the hourly cleanup). */
+  retentionDays: number;
+  /** Weekly in-site report notification (Monday, site timezone). */
+  weeklyReport: boolean;
+  /** Skip the beacon for signed-in visitors (owner / staff views). */
+  excludeSignedIn: boolean;
+};
+export type BackupSettings = {
+  /** Automatic push to a private GitHub repo (also needs the BACKUP_GITHUB_TOKEN secret). */
+  enabled: boolean;
+  /** owner/name */
+  repo: string;
+  branch: string;
+  /** Folder inside the repo. */
+  dir: string;
+  intervalHours: number;
+  /** Include media blobs stored in D1 (media_blobs) in the automatic backup. */
+  includeMedia: boolean;
+};
 
 export type AllSettings = {
   site: SiteSettings; social: SocialSettings; storage: StorageSettings; media: MediaSettings; comments: CommentSettings; security: SecuritySettings;
   trash: TrashSettings; links: LinksSettings; works: WorksSettings; photos: PhotosSettings; nav: NavSettings; subscribe: SubscribeSettings; notify: NotifySettings;
+  analytics: AnalyticsSettings; backup: BackupSettings;
 };
 
 export const DEFAULT_SETTINGS: AllSettings = {
@@ -113,6 +136,8 @@ export const DEFAULT_SETTINGS: AllSettings = {
   nav: { works: true, photos: true, links: true, search: true, subscribe: true },
   subscribe: { enabled: true, dailyCap: 90, monthlyCap: 3000, batchSize: 45, subscribeLimit: 5 },
   notify: { emailOwner: false, ownerEmail: "" },
+  analytics: { enabled: true, retentionDays: 400, weeklyReport: true, excludeSignedIn: true },
+  backup: { enabled: true, repo: "transfermer/inkframe-backup", branch: "main", dir: "inkframe", intervalHours: 24, includeMedia: true },
 };
 
 export type SettingsKey = keyof AllSettings;

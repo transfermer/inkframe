@@ -516,6 +516,82 @@ export const mailDaily = sqliteTable("mail_daily", {
   count: integer("count").notNull().default(0),
 });
 
+// ── Phase 4: analytics, ops (cron runs, error log, job state) ─────────────────
+
+/** Cookie-less page views: one counter row per day (site timezone) × path. uniques = first view
+ *  of that path by a daily salted visitor hash (see analytics_seen). */
+export const analyticsPaths = sqliteTable(
+  "analytics_paths",
+  {
+    day: text("day").notNull(),
+    path: text("path").notNull(),
+    views: integer("views").notNull().default(0),
+    uniques: integer("uniques").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.path] }), index("analytics_paths_path_idx").on(t.path, t.day)],
+);
+
+/** Other dimensions per day. kind = "cdb" (key "country|device|browser", uniques = site-level
+ *  unique visitors) or "ref" (key = external referrer host). One row per combination keeps a hit
+ *  at ≤ 3 counter upserts. */
+export const analyticsDims = sqliteTable(
+  "analytics_dims",
+  {
+    day: text("day").notNull(),
+    kind: text("kind").notNull(),
+    key: text("key").notNull(),
+    views: integer("views").notNull().default(0),
+    uniques: integer("uniques").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind, t.key] })],
+);
+
+/** Daily salted visitor hashes (HMAC(secret, day|ip|ua) truncated; no IP stored). Only used to
+ *  count uniques; rows older than 2 days are deleted by the cron. n = nonce of the inserting hit. */
+export const analyticsSeen = sqliteTable(
+  "analytics_seen",
+  {
+    day: text("day").notNull(),
+    k: text("k").notNull(),
+    n: text("n").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.k] })],
+);
+
+/** One row per cron tick: total duration + per-job { ms, ok, summary } JSON. Kept 7 days. */
+export const cronRuns = sqliteTable(
+  "cron_runs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: integer("at").notNull(),
+    ms: integer("ms").notNull(),
+    ok: integer("ok", { mode: "boolean" }).notNull().default(true),
+    jobs: text("jobs").notNull().default("{}"),
+  },
+  (t) => [index("cron_runs_at_idx").on(t.at)],
+);
+
+/** Small server error log (unexpected exceptions only), throttled per isolate, cleaned by cron. */
+export const errorLog = sqliteTable(
+  "error_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: integer("at").notNull(),
+    source: text("source").notNull(),
+    message: text("message").notNull(),
+    detail: text("detail"),
+    path: text("path"),
+  },
+  (t) => [index("error_log_at_idx").on(t.at)],
+);
+
+/** Durable state for multi-tick jobs (backup progress, weekly report, last results). */
+export const jobState = sqliteTable("job_state", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Post = typeof posts.$inferSelect;
 export type Page = typeof pages.$inferSelect;

@@ -3,6 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 import { AuthError, getCurrentUser } from "../auth/session";
 import { guard } from "../security";
 import { StorageConfigError } from "../storage";
+import { logError } from "../ops";
 
 export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -26,6 +27,7 @@ export async function act<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
     unstable_rethrow(e);
     if (e instanceof AuthError || e instanceof UserError || e instanceof StorageConfigError) return { ok: false, error: e.message };
     console.error("[action]", e);
+    logError("action", e);
     return { ok: false, error: e instanceof Error && e.message.startsWith("GitHub") ? e.message : "發生錯誤，請稍後再試" };
   }
 }

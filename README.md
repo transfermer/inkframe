@@ -98,6 +98,7 @@ npx wrangler secret put GITHUB_STORAGE_TOKEN   # 媒體儲存（見下方權限�
 npx wrangler secret put GITHUB_CLIENT_ID       # （選用）GitHub 登入
 npx wrangler secret put GITHUB_CLIENT_SECRET   # （選用）GitHub 登入（後台 + 留言訪客註冊）
 npx wrangler secret put POW_SECRET             # （建議）≥ 32 字元；PoW 驗證碼 HMAC 與 IP 雜湊用。未設定時自動產生並存於 D1 settings（_secret）
+npx wrangler secret put BACKUP_GITHUB_TOKEN    # （選用，Phase 4）自動備份推送到私有 repo；fine-grained token，只授權備份 repo 的 Contents 讀寫
 
 # 5) 建立資料表
 npx wrangler d1 migrations apply DB --remote
@@ -169,13 +170,22 @@ Homepage `https://<網域>`，Callback `https://<網域>/auth/github/callback`�
 
 | 角色 | 權限 |
 | --- | --- |
-| 管理員 admin | 全部，包含使用者、設定、安全與封鎖 |
-| 編輯 editor | 所有文章（含他人）的編輯/發布/刪除、頁面、分類標籤、媒體管理、重新生成全站、評論審核 |
+| 管理員 admin | 全部，包含使用者、設定、安全與封鎖、備份與還原、系統診斷 |
+| 編輯 editor | 所有文章（含他人）的編輯/發布/刪除、頁面、分類標籤、媒體管理、重新生成全站 / 清除快取、評論審核、友鏈 / 作品 / 相簿、統計 |
 | 作者 author | 自己的文章：建立、編輯、發布、刪除；上傳媒體 |
 | 投稿者 contributor | 建立與編輯自己的草稿，不能發布 |
 | 訪客 guest | 以 GitHub 註冊的留言者：留言、按讚、站內通知（`/me`），無後台權限 |
 
-權限表在 `apps/web/src/lib/rbac.ts`，每個 Server Action 都會檢查。
+權限表在 `apps/web/src/lib/rbac.ts`，每個 Server Action 與後台 API 都在伺服器端檢查；後台「使用者與權限」有完整權限矩陣。`scripts/smoke_p4.py` 以每個角色直接呼叫 Server Action 驗證被拒。
+
+## 統計、診斷、備份與還原（Phase 4）
+
+- **統計**（後台「統計」）：不使用 Cookie、不存 IP。前台維持靜態快取，瀏覽器載入後以 `sendBeacon` 送出 `/api/hit`（同源、過濾機器人、每個 isolate 記憶體限流），每次一個 D1 batch 更新每日計數（路徑、來源網站、國家、裝置、瀏覽器）。不重複訪客用「每日更換的加鹽雜湊」計算、隔天刪除。尊重 DNT / GPC；預設不計已登入者。期間選擇、SVG 圖表、熱門頁面、來源、國家、裝置；文章編輯器顯示該篇瀏覽數；每週一站內週報；保留天數可設定。
+- **系統診斷**（僅管理員）：版本 / commit / Worker 版本、執行環境、資料庫 migration、D1 / KV / 媒體儲存連線、每次排程與各工作的耗時與結果（保留 7 天）、免費額度估計、secrets 是否設定（不顯示內容）、最近伺服器錯誤（保留 14 天 / 500 筆）、清除快取按鈕。建置時設定 `INKFRAME_COMMIT=$(git rev-parse --short HEAD)` 可顯示 commit。
+- **備份與還原**（僅管理員）：
+  - 下載：瀏覽器分段匯出全部內容為一個 NDJSON（可含存在 D1 的媒體檔），不含工作階段、Passkey、密鑰與暫存資料。
+  - 自動：設定 `BACKUP_GITHUB_TOKEN` 後，排程每天（可調）把內容打包成 ≤ 1 MiB 的 NDJSON 分檔，用 Git Data API 推到私有 repo（預設 `transfermer/inkframe-backup`、`main`、資料夾 `inkframe/`），資料量大時分多輪上傳、全部完成才 commit；舊版本留在 git 歷史；失敗重試 3 次後發站內通知。
+  - 還原：上傳下載檔或 GitHub 資料夾裡的所有 `.ndjson`，先試算差異（不寫入），確認後先自動下載一份目前資料，再分段寫入（合併：略過已存在的 id；或「還原到空白站」），寫入稽核日誌並重新生成全站。
 
 ## 評論、反垃圾與通知（Phase 2）
 
@@ -231,4 +241,5 @@ Homepage `https://<網域>`，Callback `https://<網域>/auth/github/callback`�
 - **Phase 2**：評論與審核、WAF / IP 封鎖 / PoW、站內通知、批次狀態、瀏覽器 OG 圖片
 - **Phase 3a**：稽核日誌、回收桶 + 一鍵還原版本、瀏覽器端全文搜尋、友鏈健康檢查、作品 + GitHub 同步、相簿
 - **Phase 3b**：拖放頁面建構器、分類 / 標籤 RSS 與 JSON Feed、Email 訂閱（Resend）
-- **之後**：統計報表、診斷、WebPush
+- **Phase 4**：無 Cookie 統計與週報、系統診斷、備份（下載 + 自動推送私有 GitHub repo）與還原、RBAC 補齊與權限矩陣
+- **之後**：WebPush
