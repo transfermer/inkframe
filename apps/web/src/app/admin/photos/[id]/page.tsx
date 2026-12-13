@@ -1,8 +1,9 @@
+import tx from "@locale/app/admin/photos/[id]/page";
 import { asc, desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { AlbumEditor } from "@/components/admin/albums-manager";
 import { Top } from "@/components/admin/top";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
@@ -11,7 +12,7 @@ import { getSettings } from "@/server/settings";
 
 export default async function AlbumPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUserPage();
-  if (!can(user.role, "photos.manage")) return <div className="adm-body"><div className="err">權限不足。</div></div>;
+  if (!can(user.role, "photos.manage")) return <div className="adm-body"><div className="err">{tx.permissionDenied}</div></div>;
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
   const db = await getDb();
@@ -25,7 +26,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
   return (
     <>
       <Top crumb={<><a href="/admin/photos">{t.admin.nav.photos}</a> / {album.title}</>}>
-        {album.visibility === "public" ? <a className="mono" href={`/photos/${album.slug}`} target="_blank" rel="noreferrer">前台 ↗</a> : null}
+        {album.visibility === "public" ? <a className="mono" href={`/photos/${album.slug}`} target="_blank" rel="noreferrer">{tx.site}</a> : null}
       </Top>
       <div className="adm-body">
         <AlbumEditor album={album} photos={photos} library={library} keepGps={settings.photos.keepGps} />

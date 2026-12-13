@@ -9,6 +9,7 @@
  * server-re-sanitized HAST JSON in props.hast, so rendering never parses Markdown on the Worker.
  */
 
+import tx from "@locale/lib/blocks/types";
 export const BLOCK_TYPES = ["hero", "richtext", "image", "photos", "works", "posts", "links", "cta", "columns", "spacer", "embed"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
@@ -37,32 +38,32 @@ export type BlocksDoc = { v: 1; blocks: Block[] };
 export const MAX_BLOCKS = 120;
 
 export const BLOCK_META: Record<BlockType, { label: string; hint: string }> = {
-  hero: { label: "Hero 主視覺", hint: "大標題、副標與可選圖片" },
-  richtext: { label: "文字（Markdown / MDX）", hint: "支援 MDX 元件，如 <Note>" },
-  image: { label: "圖片", hint: "單張圖片與說明" },
-  photos: { label: "相簿 / 圖庫", hint: "顯示某個相簿的相片" },
-  works: { label: "作品格", hint: "作品集卡片" },
-  posts: { label: "文章列表", hint: "依分類、標籤、數量" },
-  links: { label: "友鏈", hint: "友情連結（可指定分組）" },
-  cta: { label: "CTA / 按鈕", hint: "標題、說明與按鈕" },
-  columns: { label: "多欄", hint: "2–3 欄，欄內可放區塊" },
-  spacer: { label: "間距", hint: "空白或分隔線" },
-  embed: { label: "嵌入", hint: "YouTube / Vimeo / CodePen / Spotify / Figma" },
+  hero: { label: tx.hero, hint: tx.largeTitleSubtitleOptional },
+  richtext: { label: tx.textMarkdownMdx, hint: tx.supportsMdxComponentsSuch },
+  image: { label: tx.image, hint: tx.singleImageCaption },
+  photos: { label: tx.albumGallery, hint: tx.showPhotosFromAlbum },
+  works: { label: tx.worksGrid, hint: tx.portfolioCards },
+  posts: { label: tx.postList, hint: tx.categoryTagCount },
+  links: { label: tx.links, hint: tx.friendLinksOptionallyGroup },
+  cta: { label: tx.ctaButton, hint: tx.titleTextButton },
+  columns: { label: tx.columns3, hint: tx.n23ColumnsBlocks },
+  spacer: { label: tx.spacer, hint: tx.blankSpaceDivider },
+  embed: { label: tx.embed, hint: "YouTube / Vimeo / CodePen / Spotify / Figma" },
 };
 
 export function defaultProps<T extends BlockType>(type: T): PropsOf[T] {
   const d: PropsOf = {
-    hero: { kicker: "", title: "新的標題", subtitle: "", image: "" },
-    richtext: { source: "在這裡輸入文字。支援 **Markdown** 與 MDX 元件。", hast: null },
+    hero: { kicker: "", title: tx.newTitle, subtitle: "", image: "" },
+    richtext: { source: tx.typeTextHereSupports, hast: null },
     image: { src: "", alt: "", caption: "", href: "", width: "wide" },
-    photos: { title: "相片", album: "", limit: 8 },
-    works: { title: "作品", limit: 6, featuredOnly: false },
-    posts: { title: "最新文章", category: "", tag: "", count: 5 },
-    links: { title: "友鏈", group: "" },
-    cta: { title: "一起合作？", text: "", label: "聯絡我", href: "/", dark: false },
+    photos: { title: tx.photos2, album: "", limit: 8 },
+    works: { title: tx.works, limit: 6, featuredOnly: false },
+    posts: { title: tx.latestPosts, category: "", tag: "", count: 5 },
+    links: { title: tx.links, group: "" },
+    cta: { title: tx.workTogether, text: "", label: tx.contactMe, href: "/", dark: false },
     columns: { count: 2, ratio: "equal" },
     spacer: { size: 48, line: false },
-    embed: { url: "", src: "", title: "嵌入內容", ratio: "16:9" },
+    embed: { url: "", src: "", title: tx.embeddedContent, ratio: "16:9" },
   };
   return structuredClone(d[type]);
 }

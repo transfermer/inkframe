@@ -1,7 +1,8 @@
+import tx from "@locale/app/admin/account/page";
 import { and, desc, eq, gt } from "drizzle-orm";
 import { Top } from "@/components/admin/top";
 import { AccountPanel } from "@/components/admin/account-panel";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { nowMs } from "@/lib/format";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb, getEnv } from "@/server/db";
@@ -22,9 +23,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <Top crumb={t.admin.nav.account} />
       <div className="adm-body">
         <h1>{t.admin.nav.account}</h1>
-        {sp.welcome ? <div className="ok">管理員帳號已建立。請立即新增一把通行金鑰（或綁定 GitHub），之後才能再次登入。</div> : null}
-        {sp.linked ? <div className="ok">GitHub 已綁定。</div> : null}
-        {sp.error === "github_taken" ? <div className="err">這個 GitHub 帳號已綁定其他使用者。</div> : null}
+        {sp.welcome ? <div className="ok">{tx.adminAccountCreatedAdd}</div> : null}
+        {sp.linked ? <div className="ok">{tx.githubLinked}</div> : null}
+        {sp.error === "github_taken" ? <div className="err">{tx.githubAccountAlreadyLinked}</div> : null}
         <AccountPanel
           userId={me.id}
           me={{ name: me.name, email: me.email, githubLogin: me.githubLogin, githubLinked: !!row?.githubId }}

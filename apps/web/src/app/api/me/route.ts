@@ -1,3 +1,4 @@
+import tx from "@locale/app/api/me/route";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { destroyCurrentSession, getCurrentUser } from "@/server/auth/session";
 import { getDb } from "@/server/db";
@@ -20,7 +21,7 @@ export async function GET() {
 /** Sign out from the reader side. */
 export async function DELETE(req: Request) {
   const g = await guard("/api/me");
-  if (!g.ok) return json({ error: "已封鎖" }, 403);
+  if (!g.ok) return json({ error: tx.blocked }, 403);
   if (!sameOrigin(req)) return json({ error: "Forbidden" }, 403);
   await destroyCurrentSession();
   return json({ ok: true });

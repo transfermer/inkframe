@@ -1,7 +1,8 @@
+import tx from "@locale/app/admin/trash/page";
 import { and, desc, eq, inArray, or, type SQL } from "drizzle-orm";
 import { Top } from "@/components/admin/top";
 import { TrashManager } from "@/components/admin/trash-manager";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { can, trashPermFor } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
@@ -30,15 +31,15 @@ export default async function TrashPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <Top crumb={`${t.admin.groups.system} / ${t.admin.nav.trash}`}>
-        <span className="mono muted">{rows.length} 個項目 · {settings.trash.retentionDays} 天後自動永久刪除</span>
+        <span className="mono muted">{rows.length} {tx.itemsPermanentlyDeletedAutomatically(settings.trash.retentionDays)}</span>
       </Top>
       <div className="adm-body">
         <h1>{t.admin.nav.trash}</h1>
         <p className="help" style={{ marginTop: -8, marginBottom: 16 }}>
-          刪除的文章、頁面、媒體、分類、標籤、留言、友鏈、作品與相簿會先放在這裡。還原會放回原本的位置（同一個 id 與網址）；文章與頁面還原後恢復原本的發布狀態。
+          {tx.deletedPostsPagesMedia}
         </p>
         <div className="seg" style={{ marginBottom: 16 }}>
-          <a href="/admin/trash" className={!sp.type ? "on" : undefined}>全部</a>
+          <a href="/admin/trash" className={!sp.type ? "on" : undefined}>{tx.all}</a>
           {Object.entries(TRASH_LABEL).map(([k, v]) => <a key={k} href={`/admin/trash?type=${k}`} className={sp.type === k ? "on" : undefined}>{v}</a>)}
         </div>
         <TrashManager rows={rows} tz={settings.site.timezone} retention={settings.trash} canSettings={can(user.role, "settings.manage")} />

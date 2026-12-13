@@ -19,6 +19,9 @@ import os
 import re
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from i18n import LOCALE, T, pre  # noqa: E402  UI strings of the locale under test
 import urllib.request
 
 from playwright.sync_api import sync_playwright
@@ -71,7 +74,7 @@ def call_action(req, name, args):
 
 def denied(status_text):
     st, txt = status_text
-    return st == 200 and '"ok":false' in txt and ("權限不足" in txt or "訪客帳號" in txt or "請先登入" in txt or "沒有" in txt)
+    return st == 200 and '"ok":false' in txt and any(x in txt for x in (T("server/auth/session.permissionDenied"), T("app/me/page.guestAccount"), T("server/auth/session.pleaseSignFirst"), "沒有" if LOCALE == "zh-Hant" else "permission"))
 
 
 def allowed(status_text):
@@ -146,7 +149,7 @@ with sync_playwright() as p:
     ok("report: top pages, referrers, devices, browsers, countries", post_path_dec in paths and "/" in paths and "news.ycombinator.com" in refs and "google.com" in refs and {"desktop", "mobile"} <= set(devs) and {"Chrome", "Safari", "Firefox"} <= set(brs) and ("TW" in ctry or "XX" in ctry),
        f"paths {paths[:4]} refs {refs} devs {devs} browsers {brs} countries {ctry}")
     ok("chart renders one bar per day (SVG, no chart lib)", pg.locator("[data-testid=an-chart] svg rect").count() == 30)
-    pg.locator("[data-testid=an-presets] a", has_text="7 天").click()
+    pg.locator("[data-testid=an-presets] a", has_text=T("app/admin/analytics/page.days", 7)).click()
     pg.wait_for_url(re.compile(r"range=7"))
     pg.fill("input[name=from]", time.strftime("%Y-%m-%d", time.gmtime(time.time() - 3 * 86400)))
     pg.click(".an-range button[type=submit]")
@@ -178,11 +181,11 @@ with sync_playwright() as p:
     # weekly report + settings
     rep = areq.post(f"{BASE}/api/cron/publish?only=report&force=1", headers=CRON).json()
     pg.goto(f"{BASE}/admin/notifications")
-    ok("weekly report → in-site notification", (rep["jobs"].get("report") or {}).get("sent", 0) >= 1 and pg.locator("text=每週統計報告").count() >= 1, json.dumps(rep["jobs"].get("report")))
+    ok("weekly report → in-site notification", (rep["jobs"].get("report") or {}).get("sent", 0) >= 1 and pg.locator(f"text={pre('server/analytics.weeklyAnalyticsReportFrom')}").count() >= 1, json.dumps(rep["jobs"].get("report")))
     pg.goto(f"{BASE}/admin/analytics")
     pg.fill("[data-testid=analytics-settings] input[name=retentionDays]", "200")
     pg.click("[data-testid=analytics-settings] button[type=submit]")
-    pg.wait_for_selector("text=已儲存統計設定", timeout=15000)
+    pg.wait_for_selector(f"text={T('components/admin/analytics-settings.analyticsSettingsSaved')}", timeout=15000)
     pg.reload()
     ok("analytics settings (retention) saved", pg.locator("[data-testid=analytics-settings] input[name=retentionDays]").input_value() == "200")
 
@@ -197,20 +200,20 @@ with sync_playwright() as p:
     sec = dict(pg.locator("[data-testid=dg-secrets] tr[data-secret]").evaluate_all("els => els.map(e => [e.dataset.secret, e.dataset.set])"))
     ok("secrets checklist shows presence only", sec.get("CRON_SECRET") == "true" and sec.get("BACKUP_GITHUB_TOKEN") == "true" and sec.get("GITHUB_CLIENT_SECRET") == "false" and "local-cron-secret" not in pg.content(), json.dumps(sec))
     usage = pg.locator("[data-testid=dg-usage]").inner_text()
-    ok("free-tier usage estimates (D1 writes, KV, mail, links, GitHub, backup)", "/ 100,000" in usage and "/ 1,000" in usage and "友鏈" in pg.content(), usage[:120].replace("\n", " "))
+    ok("free-tier usage estimates (D1 writes, KV, mail, links, GitHub, backup)", "/ 100,000" in usage and "/ 1,000" in usage and T("app/admin/diagnostics/page.linkChecks") in pg.content(), usage[:120].replace("\n", " "))
     bad = areq.post(f"{BASE}/admin/backup/restore", data=json.dumps({"op": "apply", "t": "posts", "mode": "merge", "rows": [{"id": 990001}]}), headers={"origin": BASE, "content-type": "application/json"})
     time.sleep(1.0)
     pg.goto(f"{BASE}/admin/diagnostics")
     ok("server error → small error log (diagnostics)", bad.status == 500 and pg.locator("[data-testid=dg-errors]", has_text="backup/restore").count() == 1, f"status {bad.status}")
-    pg.locator("[data-testid=purge-buttons] button", has_text="清除全站快取").click()
-    pg.wait_for_selector("text=已清除：全站頁面", timeout=15000)
+    pg.locator("[data-testid=purge-buttons] button", has_text=T("components/admin/diag-actions.purgeFullSiteCache")).click()
+    pg.wait_for_selector(f"text={pre('components/admin/diag-actions.clearedRegeneratedNextView')}{T('server/actions/ops.allPages')}", timeout=15000)
     ok("cache purge button", True)
     pg.evaluate("window.scrollTo(0, 0)"); pg.wait_for_timeout(200)
     pg.screenshot(path=f"{SHOTS}/diagnostics.png", full_page=True)
 
     # ═════════════ Backup ═════════════
     pg.goto(f"{BASE}/admin/backup")
-    pg.locator("[data-testid=bk-github] button", has_text="立即備份到 GitHub").click()
+    pg.locator("[data-testid=bk-github] button", has_text=T("components/admin/backup-manager.backUpGithubNow")).click()
     pg.wait_for_selector("[data-testid=bk-msg]", timeout=60000)
     msg = pg.locator("[data-testid=bk-msg]").inner_text()
     gh = mock("/__backup?repo=transfermer/inkframe-backup")
@@ -219,7 +222,7 @@ with sync_playwright() as p:
     allnd = "".join(parts)
     posts_nd = "\n".join(x for x in allnd.split("\n") if x.startswith('{"t":"posts"'))
     man_ok = "inkframe/manifest.json" in files and json.loads(files["inkframe/manifest.json"])["format"] == "inkframe-backup"
-    ok("automatic backup → private GitHub repo (Git Data API): README kept, manifest + per-table NDJSON", "已推送到 GitHub" in msg and man_ok and "README.md" in files and post_path_dec.split("/")[-1] in posts_nd and '"t":"sessions"' not in allnd and not any(k.startswith("inkframe/") and "part-" not in k and k != "inkframe/manifest.json" for k in files),
+    ok("automatic backup → private GitHub repo (Git Data API): README kept, manifest + per-table NDJSON", pre("components/admin/backup-manager.pushedGithubCommitFiles") in msg and man_ok and "README.md" in files and post_path_dec.split("/")[-1] in posts_nd and '"t":"sessions"' not in allnd and not any(k.startswith("inkframe/") and "part-" not in k and k != "inkframe/manifest.json" for k in files),
        f"{msg} · {len(files)} files ({len(parts)} parts) · commits {gh['commits']}")
     pg.reload()
     ok("backup status shown on the backup page", pg.locator("[data-testid=bk-last][data-ok=true]").count() == 1)
@@ -240,11 +243,11 @@ with sync_playwright() as p:
     outs = [areq.post(f"{BASE}/api/cron/publish?only=backup&force=1", headers=CRON).json()["jobs"]["backup"] for _ in range(3)]
     mock("/__state", {"gh_fail": False})
     pg.goto(f"{BASE}/admin/notifications")
-    fail_note = pg.locator("text=自動備份失敗").count() >= 1
+    fail_note = pg.locator(f"text={T('server/backup.automaticBackupFailed')}").count() >= 1
     pg.goto(f"{BASE}/admin/backup")
     ok("backup failure: retried, then in-site notification + status", outs[0].get("retry") == 1 and outs[2].get("failed") and fail_note and pg.locator("[data-testid=bk-last][data-ok=false]").count() == 1, json.dumps(outs)[:200])
-    pg.locator("[data-testid=bk-github] button", has_text="立即備份到 GitHub").click()
-    pg.wait_for_selector("text=已推送到 GitHub", timeout=60000)
+    pg.locator("[data-testid=bk-github] button", has_text=T("components/admin/backup-manager.backUpGithubNow")).click()
+    pg.wait_for_selector(f"text={pre('components/admin/backup-manager.pushedGithubCommitFiles')}", timeout=60000)
     gh2 = mock("/__backup?repo=transfermer/inkframe-backup")
     ok("next push recovers (new commit on top of history)", gh2["commits"] > g1["commits"], f"commits {g1['commits']} → {gh2['commits']}")
 
@@ -255,15 +258,15 @@ with sync_playwright() as p:
     pg.wait_for_selector(".if-mdx [contenteditable=true]", timeout=30000)
     pg.locator(".if-mdx [contenteditable=true]").first.click()
     pg.keyboard.type("這篇文章會被永久刪除，再從備份還原。")
-    pg.click(".top >> text=發布 →")
-    pg.wait_for_selector("text=已發布", timeout=30000)
+    pg.click(f".top >> text={T('common.admin.actions.publish')}")
+    pg.wait_for_selector(f"text={T('common.admin.status.published')}", timeout=30000)
     rid = int(re.search(r"/admin/posts/(\d+)", pg.url).group(1))
     rslug = pg.locator(".side input").first.input_value()
 
     # manual download (with media blobs)
     pg.goto(f"{BASE}/admin/backup")
     with pg.expect_download(timeout=120000) as dl:
-        pg.locator("[data-testid=bk-download] button", has_text="下載備份").click()
+        pg.locator("[data-testid=bk-download] button", has_text=T("app/admin/backup/export/route.downloadBackup")).click()
     path = f"/tmp/p4-backup-{TS}.ndjson"
     dl.value.save_as(path)
     lines = [json.loads(x) for x in open(path, encoding="utf-8") if x.strip()]
@@ -280,38 +283,38 @@ with sync_playwright() as p:
     # delete permanently: trash → purge → 404
     pg.goto(f"{BASE}/admin/posts/{rid}")
     pg.wait_for_selector(".if-mdx [contenteditable=true]", timeout=30000)
-    pg.get_by_role("button", name="刪除", exact=True).click()
+    pg.get_by_role("button", name=T("common.admin.actions.delete"), exact=True).click()
     pg.wait_for_url(re.compile(r"/admin/posts$"), timeout=20000)
     pg.goto(f"{BASE}/admin/trash")
-    pg.locator(f"tr[data-trash='post:{rid}']").locator("button", has_text="永久刪除").click()
-    pg.wait_for_selector("text=已永久刪除 1 項", timeout=20000)
+    pg.locator(f"tr[data-trash='post:{rid}']").locator("button", has_text=T("components/admin/trash-manager.deletePermanently")).click()
+    pg.wait_for_selector(f"text={T('components/admin/trash-manager.permanentlyDeletedItems', 1)}", timeout=20000)
     gone = api.get(f"{BASE}/posts/{rslug}").status
 
     # restore: dry run → diff → confirm → pre-restore download → apply
     pg.goto(f"{BASE}/admin/backup")
     pg.set_input_files("[data-testid=bk-file]", path)
-    pg.locator("[data-testid=bk-restore] button", has_text="試算差異").click()
+    pg.locator("[data-testid=bk-restore] button", has_text=T("components/admin/backup-manager.dryRunDiff")).click()
     pg.wait_for_selector("[data-testid=bk-diff]", timeout=60000)
     add_posts = int(pg.locator("[data-testid=bk-diff] tr[data-table=posts]").get_attribute("data-add"))
     add_revs = int(pg.locator("[data-testid=bk-diff] tr[data-table=post_revisions]").get_attribute("data-add"))
     summary = pg.locator("[data-testid=bk-summary]").inner_text()
     ok("restore dry run: diff summary (only the purged post + its revisions are new)", add_posts == 1 and add_revs >= 1, f"posts +{add_posts} revisions +{add_revs} · {summary}")
-    pg.locator("label", has_text="還原到空白站").locator("input").check()
-    blocked = pg.locator(".warn", has_text="還原到空白站").count() == 1 and pg.locator("[data-testid=bk-restore] button", has_text="開始還原").is_disabled()
-    pg.locator("label", has_text="合併").locator("input").check()
+    pg.locator("label", has_text=T("components/admin/backup-manager.restoreEmptySite")).locator("input").check()
+    blocked = pg.locator(".warn", has_text=T("components/admin/backup-manager.restoreEmptySite")).count() == 1 and pg.locator("[data-testid=bk-restore] button", has_text=T("components/admin/backup-manager.startRestore")).is_disabled()
+    pg.locator("label", has_text=T("components/admin/backup-manager.mergeSkipExistingIds")).locator("input").check()
     pg.evaluate("window.scrollTo(0, 0)"); pg.wait_for_timeout(200)
     pg.screenshot(path=f"{SHOTS}/backup.png", full_page=True)
-    pg.fill("[data-testid=bk-confirm]", "還原")
+    pg.fill("[data-testid=bk-confirm]", T("components/admin/backup-manager.restore"))
     with pg.expect_download(timeout=120000) as pre:
-        pg.locator("[data-testid=bk-restore] button", has_text="開始還原").click()
+        pg.locator("[data-testid=bk-restore] button", has_text=T("components/admin/backup-manager.startRestore")).click()
     pre_name = pre.value.suggested_filename
-    pg.wait_for_selector("text=還原完成", timeout=120000)
+    pg.wait_for_selector(f"text={T('app/admin/backup/restore/route.restoreComplete')}", timeout=120000)
     # the backup was taken while the post was live, so the merge brings it back live (not in the bin)
     live = api.get(f"{BASE}/posts/{rslug}")
     pg.goto(f"{BASE}/admin/posts/{rid}")
     editor_ok = pg.locator("textarea.title").count() == 1 and pg.locator("textarea.title").input_value() == RT
     pg.goto(f"{BASE}/admin/audit")
-    audited = pg.locator("text=backup.restore").count() >= 1 or pg.locator("text=還原完成").count() >= 1
+    audited = pg.locator("text=backup.restore").count() >= 1 or pg.locator(f"text={T('app/admin/backup/restore/route.restoreComplete')}").count() >= 1
     ok("round trip: purge (404) → restore merge → same id back live (200, editor) ; pre-restore download ; audit", gone == 404 and live.status == 200 and RT in live.text() and editor_ok and pre_name.startswith("inkframe-pre-restore-") and audited,
        f"purged {gone} live {live.status} editor {editor_ok} pre {pre_name} audit {audited}")
     ok("'restore into empty site' refused when content exists", blocked)
@@ -327,7 +330,7 @@ with sync_playwright() as p:
             gfiles.append(fp)
     pg.goto(f"{BASE}/admin/backup")
     pg.set_input_files("[data-testid=bk-file]", gfiles)
-    pg.locator("[data-testid=bk-restore] button", has_text="試算差異").click()
+    pg.locator("[data-testid=bk-restore] button", has_text=T("components/admin/backup-manager.dryRunDiff")).click()
     pg.wait_for_selector("[data-testid=bk-diff]", timeout=60000)
     gp_add = int(pg.locator("[data-testid=bk-diff] tr[data-table=posts]").get_attribute("data-add"))
     ok("GitHub backup folder (manifest + NDJSON parts) restores through the same UI (dry run: nothing missing)", len(gfiles) >= 2 and gp_add == 0, f"{len(gfiles)} files, posts +{gp_add}")
@@ -352,11 +355,11 @@ with sync_playwright() as p:
             denied_pages = True
             for u in ADMIN_ONLY:
                 rp.goto(f"{BASE}{u}")
-                if rp.locator(".err", has_text="權限不足").count() != 1:
+                if rp.locator(".err", has_text=T("components/admin/nav.permissionDenied")).count() != 1:
                     denied_pages = False
                     print("  page not denied:", role, u, flush=True)
             rp.goto(f"{BASE}/admin/analytics")
-            an_ok = (rp.locator("h1", has_text="統計").count() == 1) if role == "editor" else (rp.locator(".err", has_text="權限不足").count() == 1)
+            an_ok = (rp.locator("h1", has_text=T("common.admin.nav.analytics")).count() == 1) if role == "editor" else (rp.locator(".err", has_text=T("components/admin/nav.permissionDenied")).count() == 1)
             denied_pages = denied_pages and an_ok
         routes = [
             req.get(f"{BASE}/admin/backup/export?op=meta").status,
@@ -392,12 +395,12 @@ with sync_playwright() as p:
     rows_m = pg.locator("[data-testid=role-matrix] tr[data-perm]").count()
     bk_admin = pg.locator("tr[data-perm='backup.manage'] td[data-role=admin]").inner_text()
     bk_editor = pg.locator("tr[data-perm='backup.manage'] td[data-role=editor]").inner_text()
-    sel = pg.locator("tr", has_text="測試contributor").locator("select")
+    sel = pg.locator("tr", has_text=T("app/auth/dev/route.test", "contributor")).locator("select")
     sel.select_option("author")
     pg.wait_for_timeout(1500)
     pg.reload()
-    now_role = pg.locator("tr", has_text="測試contributor").locator("select").input_value()
-    pg.locator("tr", has_text="測試contributor").locator("select").select_option("contributor")
+    now_role = pg.locator("tr", has_text=T("app/auth/dev/route.test", "contributor")).locator("select").input_value()
+    pg.locator("tr", has_text=T("app/auth/dev/route.test", "contributor")).locator("select").select_option("contributor")
     pg.wait_for_timeout(1200)
     ok("role management UI: permission matrix + role change (admin)", rows_m >= 24 and bk_admin == "✓" and bk_editor == "—" and now_role == "author", f"{rows_m} perms, role → {now_role}")
     pg.evaluate("window.scrollTo(0, 0)"); pg.wait_for_timeout(200)

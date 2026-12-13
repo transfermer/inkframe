@@ -1,10 +1,12 @@
 "use client";
 
+import { LANG_TAG } from "@/i18n/locale";
+import tx from "@locale/components/admin/content-editor";
 import type { MDXEditorMethods } from "@mdxeditor/editor";
 import { Button, Dot, Panel, ScoreBar } from "@inkframe/ui";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { seoScore } from "@/lib/seo";
 import { slugify } from "@/lib/slug";
 import { savePost, getRevisions, getRevisionSource, restoreRevision, deletePost } from "@/server/actions/posts";
@@ -64,14 +66,14 @@ const toLocalInput = (ms: number | null) => {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("zh-Hant", { hour: "2-digit", minute: "2-digit", hour12: false });
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString(LANG_TAG, { hour: "2-digit", minute: "2-digit", hour12: false });
 
 function catTree(cats: Cat[]) {
   const out: { id: number; label: string }[] = [];
   const walk = (parent: number | null, depth: number, path: string) => {
     for (const c of cats.filter((x) => (x.parentId ?? null) === parent)) {
       const label = path ? `${path} › ${c.name}` : c.name;
-      out.push({ id: c.id, label: `${"　".repeat(depth)}${label}` });
+      out.push({ id: c.id, label: `${tx.text.repeat(depth)}${label}` });
       if (depth < 6) walk(c.id, depth + 1, label);
     }
   };
@@ -144,16 +146,16 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
         let ogNote: string | null = null;
         if (kind === "post" && og?.canUpload && intent !== "autosave" && intent !== "unpublish" && !ogImage.trim()) {
           const { ogKey, renderOgCard, ogUploadForm } = await import("@/lib/client/og");
-          const key = ogKey(title.trim() || "未命名", og.site);
+          const key = ogKey(title.trim() || tx.untitled, og.site);
           if (key !== ogAutoKey || !ogAuto) {
             try {
               const day = new Date().toISOString().slice(0, 10);
-              const blob = await renderOgCard({ title, site: og.site, host: day, meta: `${og.host} / 閱讀 ${compiled.readingMinutes} 分鐘` });
-              const up = await uploadMedia(ogUploadForm(blob, slug || slugify(title), title.trim() || "未命名"));
+              const blob = await renderOgCard({ title, site: og.site, host: day, meta: tx.minRead(og.host, compiled.readingMinutes) });
+              const up = await uploadMedia(ogUploadForm(blob, slug || slugify(title), title.trim() || tx.untitled));
               if (up.ok) ogPatch = { ogAuto: up.data.shortId, ogAutoKey: key };
-              else ogNote = `OG 圖片未產生：${up.error}`;
+              else ogNote = tx.ogImageNotGenerated(up.error);
             } catch (err) {
-              ogNote = `OG 圖片未產生：${err instanceof Error ? err.message : "未知錯誤"}`;
+              ogNote = tx.ogImageNotGenerated(err instanceof Error ? err.message : tx.unknownError);
             }
           }
         }
@@ -186,13 +188,13 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
         setDirty(false);
         if (intent !== "autosave") setLiveDirty(false);
         else if (d.status !== "draft") setLiveDirty(true);
-        if (intent === "publish") setMsg({ tone: "ok", text: d.status === "scheduled" ? "已排程，時間到時自動發布並重新生成頁面。" : "已發布，公開頁面已標記重新生成。" });
-        if (intent === "unpublish") setMsg({ tone: "ok", text: "已取消發布。" });
+        if (intent === "publish") setMsg({ tone: "ok", text: d.status === "scheduled" ? tx.scheduledWillPublishRegenerate : tx.publishedPublicPagesMarked });
+        if (intent === "unpublish") setMsg({ tone: "ok", text: tx.unpublished });
         if (ogNote) setMsg({ tone: "err", text: ogNote });
         const r = await getRevisions(kind, d.id);
         if (r.ok) setRevs(r.data);
       } catch (err) {
-        setMsg({ tone: "err", text: err instanceof Error ? `編譯失敗：${err.message}` : "儲存失敗" });
+        setMsg({ tone: "err", text: err instanceof Error ? tx.compileFailed(err.message) : tx.saveFailed });
       } finally {
         savingRef.current = false;
         setSaving(false);
@@ -255,7 +257,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
     }
     setDiff(null);
     setDirty(false);
-    setMsg({ tone: "ok", text: `已還原至 v${rev.version}${status === "published" ? "，公開頁面已重新生成" : ""}。` });
+    setMsg({ tone: "ok", text: tx.restoredV(rev.version, status === "published" ? tx.publicPageRegenerated : "") });
     const list = await getRevisions(kind, id);
     if (list.ok) setRevs(list.data);
   }
@@ -274,7 +276,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
       <main>
         <div className="top">
           <span className="crumb">
-            {kind === "post" ? t.admin.nav.posts : t.admin.nav.pages} / {id ? "編輯" : "新增"}{id ? ` / #${id}` : ""}
+            {kind === "post" ? t.admin.nav.posts : t.admin.nav.pages} / {id ? tx.edit : tx.new}{id ? ` / #${id}` : ""}
           </span>
           <div className="acts">
             <span className="status">
@@ -308,8 +310,8 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
           {isHtml ? (
             <>
               <div className="toolbar"><button type="button" className="sw">HTML</button></div>
-              <textarea className="textarea code" value={source} onChange={(ev) => { setSource(ev.target.value); touch(); }} spellCheck={false} aria-label="HTML 原始碼" />
-              <p className="help">HTML 會在瀏覽器解析並淨化（移除 script / iframe / 事件屬性）後儲存。</p>
+              <textarea className="textarea code" value={source} onChange={(ev) => { setSource(ev.target.value); touch(); }} spellCheck={false} aria-label={tx.htmlSource} />
+              <p className="help">{tx.htmlParsedSanitisedBrowser}</p>
             </>
           ) : (
             <div className="ed-doc">
@@ -323,7 +325,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
                   touch();
                 }}
                 onPickImage={pickImage}
-                onError={(m) => setMsg({ tone: "err", text: `內容解析錯誤，請切換到 Markdown 修正：${m}` })}
+                onError={(m) => setMsg({ tone: "err", text: tx.contentParseErrorSwitch(m) })}
                 onNotice={(m) => setMsg({ tone: "err", text: m })}
               />
             </div>
@@ -344,7 +346,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
             </select>
           </label>
           <label className="fld">
-            <span>格式</span>
+            <span>{tx.format}</span>
             <select value={format} onChange={(ev) => { setFormat(ev.target.value); touch(); }}>
               {kind === "post"
                 ? [<option key="mdx" value="mdx">MDX</option>, <option key="md" value="md">Markdown</option>]
@@ -352,10 +354,10 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
             </select>
           </label>
           {kind === "post" ? (
-            <label className="fld"><span>留言</span><input type="checkbox" checked={commentsEnabled} onChange={(ev) => { setCommentsEnabled(ev.target.checked); touch(); }} style={{ flex: "none" }} aria-label="開放留言" /><span className="muted" style={{ fontSize: 13 }}>{commentsEnabled ? "開放" : "關閉"}</span></label>
+            <label className="fld"><span>{tx.comments}</span><input type="checkbox" checked={commentsEnabled} onChange={(ev) => { setCommentsEnabled(ev.target.checked); touch(); }} style={{ flex: "none" }} aria-label={tx.allowComments} /><span className="muted" style={{ fontSize: 13 }}>{commentsEnabled ? tx.open : tx.closed}</span></label>
           ) : null}
           {kind === "page" ? (
-            <label className="fld"><span>導覽列</span><input type="checkbox" checked={showInNav} onChange={(ev) => { setShowInNav(ev.target.checked); touch(); }} style={{ flex: "none" }} /><input type="number" value={navOrder} onChange={(ev) => { setNavOrder(Number(ev.target.value)); touch(); }} aria-label="排序" style={{ width: 60 }} /></label>
+            <label className="fld"><span>{tx.navigation}</span><input type="checkbox" checked={showInNav} onChange={(ev) => { setShowInNav(ev.target.checked); touch(); }} style={{ flex: "none" }} /><input type="number" value={navOrder} onChange={(ev) => { setNavOrder(Number(ev.target.value)); touch(); }} aria-label={tx.order} style={{ width: 60 }} /></label>
           ) : null}
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
             <Button small disabled={saving} onClick={() => doSave("save")}>{t.admin.actions.save}</Button>
@@ -365,7 +367,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
                 small
                 ghost
                 onClick={() => {
-                  if (!confirm("移至回收桶？可在「回收桶」還原或永久刪除。")) return;
+                  if (!confirm(tx.moveTrashRestoreDelete)) return;
                   startTransition(async () => {
                     const r = kind === "post" ? await deletePost(id) : await deletePage(id);
                     if (r.ok) window.location.href = `/admin/${kind}s`;
@@ -390,7 +392,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
             </label>
             <div className="tags">
               {tags.map((tg) => (
-                <button key={tg} type="button" className="tag" title="移除" onClick={() => { setTags(tags.filter((x) => x !== tg)); touch(); }}>{tg} ×</button>
+                <button key={tg} type="button" className="tag" title={tx.remove} onClick={() => { setTags(tags.filter((x) => x !== tg)); touch(); }}>{tg} ×</button>
               ))}
               {tagDraft === null ? (
                 <button type="button" className="tag" onClick={() => setTagDraft("")}>{e.addTag}</button>
@@ -400,7 +402,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
                   className="input"
                   style={{ width: 120, padding: "3px 6px", fontSize: 12 }}
                   value={tagDraft}
-                  placeholder="標籤，Enter 新增"
+                  placeholder={tx.tagsEnterAdd}
                   onChange={(ev) => setTagDraft(ev.target.value)}
                   onBlur={() => setTagDraft(null)}
                   onKeyDown={(ev) => {
@@ -420,42 +422,42 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
 
         <Panel title={e.seoPanel}>
           <ScoreBar score={seo.score} />
-          {seo.tips.length ? <ul className="tips">{seo.tips.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul> : <p className="tips">很好，結構完整。</p>}
+          {seo.tips.length ? <ul className="tips">{seo.tips.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul> : <p className="tips">{tx.looksGoodStructureComplete}</p>}
           <label className="lbl">{e.metaTitle}</label>
           <input className="input" value={seoTitle} placeholder={title} onChange={(ev) => { setSeoTitle(ev.target.value); touch(); }} />
           <label className="lbl">{e.metaDescription}</label>
           <textarea className="textarea" style={{ minHeight: 70 }} value={seoDescription} placeholder={excerpt} onChange={(ev) => { setSeoDescription(ev.target.value); touch(); }} />
           <label className="lbl">{e.excerpt}</label>
-          <textarea className="textarea" style={{ minHeight: 60 }} value={excerpt} placeholder="留空則取第一段" onChange={(ev) => { setExcerpt(ev.target.value); touch(); }} />
+          <textarea className="textarea" style={{ minHeight: 60 }} value={excerpt} placeholder={tx.leaveEmptyUseFirst} onChange={(ev) => { setExcerpt(ev.target.value); touch(); }} />
           <label className="lbl">{e.ogImage}</label>
           <div style={{ display: "flex", gap: 6 }}>
-            <input className="input" value={ogImage} placeholder="媒體短碼或網址" onChange={(ev) => { setOgImage(ev.target.value); touch(); }} />
-            <Button small type="button" onClick={async () => { const p = await pickImage(); if (p) { setOgImage(p.shortId); touch(); } }}>選</Button>
+            <input className="input" value={ogImage} placeholder={tx.mediaShortCodeUrl} onChange={(ev) => { setOgImage(ev.target.value); touch(); }} />
+            <Button small type="button" onClick={async () => { const p = await pickImage(); if (p) { setOgImage(p.shortId); touch(); } }}>{tx.pick}</Button>
           </div>
           {kind === "post" && !ogImage.trim() ? (
             <p className="help">
-              {ogAuto ? <>自動 OG 圖片：<a href={`/m/${ogAuto}`} target="_blank" rel="noreferrer" className="mono">{ogAuto}</a>（標題變更後儲存會重新產生）</> : og?.canUpload ? "留空時，儲存／發布會在瀏覽器自動產生 OG 圖片。" : null}
+              {ogAuto ? <>{tx.automaticOgImage}<a href={`/m/${ogAuto}`} target="_blank" rel="noreferrer" className="mono">{ogAuto}</a>{tx.regeneratedWhenSaveAfter}</> : og?.canUpload ? tx.whenEmptySavingPublishing : null}
             </p>
           ) : null}
           {kind === "post" ? (
             <>
               <label className="lbl">{e.cover}</label>
               <div style={{ display: "flex", gap: 6 }}>
-                <input className="input" value={cover} placeholder="媒體短碼或網址" onChange={(ev) => { setCover(ev.target.value); touch(); }} />
-                <Button small type="button" onClick={async () => { const p = await pickImage(); if (p) { setCover(p.shortId); touch(); } }}>選</Button>
+                <input className="input" value={cover} placeholder={tx.mediaShortCodeUrl} onChange={(ev) => { setCover(ev.target.value); touch(); }} />
+                <Button small type="button" onClick={async () => { const p = await pickImage(); if (p) { setCover(p.shortId); touch(); } }}>{tx.pick}</Button>
               </div>
             </>
           ) : null}
         </Panel>
 
         {views ? (
-          <Panel title="瀏覽">
+          <Panel title={tx.views}>
             <div className="pv-kv mono" data-testid="post-views">
-              <div><span>近 30 天</span><b>{views.d30}</b></div>
-              <div><span>不重複（30 天）</span><b>{views.u30}</b></div>
-              <div><span>累計</span><b>{views.total}</b></div>
+              <div><span>{tx.last30Days}</span><b>{views.d30}</b></div>
+              <div><span>{tx.unique30Days}</span><b>{views.u30}</b></div>
+              <div><span>{tx.total}</span><b>{views.total}</b></div>
             </div>
-            <a className="mono" href="/admin/analytics" style={{ fontSize: 12 }}>完整統計 →</a>
+            <a className="mono" href="/admin/analytics" style={{ fontSize: 12 }}>{tx.fullAnalytics}</a>
           </Panel>
         ) : null}
 
@@ -463,17 +465,17 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
           {revs.length ? (
             revs.slice(0, 12).map((r, i) => (
               <div className="ver" key={r.id}>
-                <button type="button" onClick={() => openDiff(r)} title="比對與還原">
-                  v{r.version} · {i === 0 ? e.current : r.note || { manual: "手動儲存", autosave: "自動儲存", publish: "發布", restore: "還原" }[r.kind] || r.kind}
+                <button type="button" onClick={() => openDiff(r)} title={tx.compareRestore}>
+                  v{r.version} · {i === 0 ? e.current : r.note || { manual: tx.manualSave, autosave: tx.autosave, publish: tx.publish, restore: tx.restore }[r.kind] || r.kind}
                 </button>
                 {i > 0 ? (
-                  <button type="button" className="ver-restore" title={`一鍵還原至 v${r.version}`} aria-label={`還原至 v${r.version}`} onClick={() => { if (confirm(`還原至 v${r.version}？目前內容會保留為一個版本。`)) void doRestore(r); }}>↺</button>
+                  <button type="button" className="ver-restore" title={tx.oneClickRestoreV(r.version)} aria-label={tx.restoreV(r.version)} onClick={() => { if (confirm(tx.restoreVCurrentContent(r.version))) void doRestore(r); }}>↺</button>
                 ) : null}
                 <span className="mono">{hhmm(r.createdAt)}</span>
               </div>
             ))
           ) : (
-            <p className="help">儲存後會在此建立版本。</p>
+            <p className="help">{tx.revisionsAppearHereAfter}</p>
           )}
           {revs.length > 1 ? <button type="button" className="lnk" style={{ marginTop: 10 }} onClick={() => openDiff(revs[1])}>{t.admin.actions.compare}</button> : null}
         </Panel>
@@ -483,7 +485,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
         <div className="modal-bg" role="dialog" aria-modal onClick={() => setDiff(null)}>
           <div className="modal" onClick={(ev) => ev.stopPropagation()}>
             <div className="mh">
-              <b>v{diff.rev.version} → 目前內容</b>
+              <b>{tx.vCurrentContent(diff.rev.version)}</b>
               <button className="lnk" onClick={() => setDiff(null)}>{t.admin.actions.close}</button>
             </div>
             <div className="mb diff">
@@ -494,7 +496,7 @@ export function ContentEditor({ kind, initial, categories = [], revisions: initi
               )}
             </div>
             <div className="mf">
-              <span className="mono muted" style={{ marginRight: "auto" }}>「−」為 v{diff.rev.version} 的內容，「+」為目前內容</span>
+              <span className="mono muted" style={{ marginRight: "auto" }}>{tx.vCurrentContent2(diff.rev.version)}</span>
               <Button onClick={() => setDiff(null)}>{t.admin.actions.close}</Button>
               {id ? <Button primary onClick={() => doRestore(diff.rev)}>{t.admin.actions.restore}</Button> : null}
             </div>

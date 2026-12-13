@@ -1,7 +1,8 @@
+import tx from "@locale/app/admin/media/page";
 import { desc } from "drizzle-orm";
 import { Top } from "@/components/admin/top";
 import { MediaLibrary } from "@/components/admin/media-library";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb, getEnv } from "@/server/db";
@@ -15,10 +16,10 @@ export default async function MediaPage() {
   const [rows, settings, env] = await Promise.all([db.select().from(media).orderBy(desc(media.id)).limit(200).all(), getSettings(), getEnv()]);
   return (
     <>
-      <Top crumb={t.admin.nav.media}><span className="mono muted">{rows.length} 個項目</span></Top>
+      <Top crumb={t.admin.nav.media}><span className="mono muted">{rows.length} {tx.items}</span></Top>
       <div className="adm-body">
         <h1>{t.admin.nav.media}</h1>
-        {can(user.role, "media.upload") ? <MediaLibrary initial={rows} driver={resolveDriver(settings.storage, env)} keepGps={settings.photos.keepGps} /> : <div className="err">投稿者無法上傳媒體。</div>}
+        {can(user.role, "media.upload") ? <MediaLibrary initial={rows} driver={resolveDriver(settings.storage, env)} keepGps={settings.photos.keepGps} /> : <div className="err">{tx.contributorsCantUploadMedia}</div>}
       </div>
     </>
   );

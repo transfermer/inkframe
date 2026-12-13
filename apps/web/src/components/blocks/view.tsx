@@ -1,3 +1,4 @@
+import tx from "@locale/components/blocks/view";
 import { Tag } from "@inkframe/ui";
 import { Fragment, type ReactNode } from "react";
 import { COLUMN_TEMPLATE, type Block, type BlocksDoc } from "@/lib/blocks/types";
@@ -54,12 +55,12 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
     case "richtext":
       return (
         <section className="blk prose blk-text" {...attrs}>
-          {b.props.hast ? <RenderHast hast={b.props.hast} /> : <Empty ctx={ctx} text="（空白文字區塊）" />}
+          {b.props.hast ? <RenderHast hast={b.props.hast} /> : <Empty ctx={ctx} text={tx.emptyTextBlock} />}
         </section>
       );
     case "image": {
       const p = b.props;
-      if (!p.src) return <Empty ctx={ctx} text="（尚未選擇圖片）" />;
+      if (!p.src) return <Empty ctx={ctx} text={tx.noImageSelectedYet} />;
       const img = <img src={p.src} alt={p.alt} loading="lazy" />;
       return (
         <figure className={`blk blk-img w-${p.width}`} {...attrs}>
@@ -74,7 +75,7 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
       const album = d?.kind === "photos" ? d.album : null;
       return (
         <section className="blk" {...attrs}>
-          <Head title={b.props.title} more={<a href={album ? `/photos/${album.slug}` : "/photos"}>全部相片 →</a>} />
+          <Head title={b.props.title} more={<a href={album ? `/photos/${album.slug}` : "/photos"}>{tx.allPhotos}</a>} />
           {items.length ? (
             <div className="blk-gal">
               {items.map((x) => (
@@ -84,7 +85,7 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
               ))}
             </div>
           ) : (
-            <Empty ctx={ctx} text="（這個相簿還沒有相片）" />
+            <Empty ctx={ctx} text={tx.albumHasNoPhotos} />
           )}
         </section>
       );
@@ -94,7 +95,7 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
       const items = d?.kind === "works" ? d.items : [];
       return (
         <section className="blk" {...attrs}>
-          <Head title={b.props.title} more={<a href="/works">全部作品 →</a>} />
+          <Head title={b.props.title} more={<a href="/works">{tx.allWorks}</a>} />
           {items.length ? (
             <div className="works-grid">
               {items.map((w) => (
@@ -103,7 +104,7 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
                     {w.cover ? <img src={w.cover} alt="" loading="lazy" /> : <span className="mono">{w.title.slice(0, 2)}</span>}
                   </a>
                   <div className="work-body">
-                    <div className="mono muted">{[w.year, w.featured ? "精選" : null, w.repoData ? `★ ${w.repoData.stars}` : null].filter(Boolean).join(" · ")}</div>
+                    <div className="mono muted">{[w.year, w.featured ? tx.featured : null, w.repoData ? `★ ${w.repoData.stars}` : null].filter(Boolean).join(" · ")}</div>
                     <h3><a href={`/works/${w.slug}`}>{w.title}</a></h3>
                     {w.summary ? <p>{w.summary}</p> : null}
                     <div className="tags">{w.tags.slice(0, 4).map((t) => <Tag key={t}>{t}</Tag>)}</div>
@@ -112,7 +113,7 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
               ))}
             </div>
           ) : (
-            <Empty ctx={ctx} text="（沒有已發布的作品）" />
+            <Empty ctx={ctx} text={tx.noPublishedWorks} />
           )}
         </section>
       );
@@ -122,7 +123,7 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
       const items = d?.kind === "posts" ? d.items : [];
       return (
         <section className="blk" {...attrs}>
-          <Head title={b.props.title} more={d?.kind === "posts" && d.more ? <a href={d.more}>更多 →</a> : undefined} />
+          <Head title={b.props.title} more={d?.kind === "posts" && d.more ? <a href={d.more}>{tx.more}</a> : undefined} />
           <div className="list">
             <PostRows items={items} tz={ctx.tz} />
           </div>
@@ -134,7 +135,7 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
       const items = d?.kind === "links" ? d.items : [];
       return (
         <section className="blk" {...attrs}>
-          <Head title={b.props.title} more={<a href="/links">全部友鏈 →</a>} />
+          <Head title={b.props.title} more={<a href="/links">{tx.allLinks2}</a>} />
           {items.length ? (
             <div className="links-grid">
               {items.map((l) => (
@@ -148,7 +149,7 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
               ))}
             </div>
           ) : (
-            <Empty ctx={ctx} text="（沒有友鏈）" />
+            <Empty ctx={ctx} text={tx.noLinks} />
           )}
         </section>
       );
@@ -182,11 +183,11 @@ function One({ b, ctx }: { b: Block; ctx: Ctx }) {
       return <div className="blk-sp" style={{ height: b.props.size, borderBottom: b.props.line ? "var(--b)" : undefined, marginBottom: b.props.line ? b.props.size : 0 }} aria-hidden {...attrs} />;
     case "embed": {
       const p = b.props;
-      if (!p.src) return <Empty ctx={ctx} text="（尚未設定嵌入網址）" />;
+      if (!p.src) return <Empty ctx={ctx} text={tx.noEmbedUrlSet} />;
       return (
         <section className="blk" {...attrs}>
           <div className="blk-embed" style={{ aspectRatio: p.ratio.replace(":", " / ") }}>
-            <iframe src={p.src} title={p.title || "嵌入內容"} loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" />
+            <iframe src={p.src} title={p.title || tx.embeddedContent} loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" />
           </div>
         </section>
       );

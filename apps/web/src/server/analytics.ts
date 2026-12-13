@@ -1,3 +1,4 @@
+import tx from "@locale/server/analytics";
 import "server-only";
 import { and, inArray, eq, sql, type SQL } from "drizzle-orm";
 import { ROLE_PERMISSIONS, type Role } from "@/lib/rbac";
@@ -43,7 +44,7 @@ export function parseUa(ua: string): { device: string; browser: string } {
             ? "Chrome"
             : /safari/i.test(ua)
               ? "Safari"
-              : "其他";
+              : tx.other;
   return { device, browser };
 }
 
@@ -242,7 +243,7 @@ async function analyticsRecipients() {
   return rows.map((r) => r.id);
 }
 
-const pct = (a: number, b: number) => (b ? `${a >= b ? "+" : ""}${Math.round(((a - b) / b) * 100)}%` : a ? "新" : "±0%");
+const pct = (a: number, b: number) => (b ? `${a >= b ? "+" : ""}${Math.round(((a - b) / b) * 100)}%` : a ? tx.new : "±0%");
 
 /** Weekly in-site report: on Monday (site timezone), once per ISO week, for the previous Mon–Sun. */
 export async function weeklyReport(settings: AllSettings, opts: { force?: boolean } = {}) {
@@ -263,10 +264,10 @@ export async function weeklyReport(settings: AllSettings, opts: { force?: boolea
   ]);
   const ids = await analyticsRecipients();
   const body = [
-    `${r.from} ～ ${r.to}：瀏覽 ${cur.views}（${pct(cur.views, before.views)}）、不重複訪客 ${cur.uniques}（${pct(cur.uniques, before.uniques)}）。`,
-    top.length ? `熱門：${top.map((t) => `${t.path}（${t.v}）`).join("、")}` : "這週沒有瀏覽紀錄。",
+    tx.viewsUniqueVisitors(r.from, r.to, cur.views, pct(cur.views, before.views), cur.uniques, pct(cur.uniques, before.uniques)),
+    top.length ? tx.top(top.map((t) => tx.text3(t.path, t.v)).join(tx.text4)) : tx.noPageViewsWeek,
   ].join("\n");
-  if (ids.length) await notify(ids.map((userId) => ({ userId, kind: "system" as const, title: `每週統計報告 ${r.from} 起`, body, link: `/admin/analytics?from=${r.from}&to=${r.to}` })));
+  if (ids.length) await notify(ids.map((userId) => ({ userId, kind: "system" as const, title: tx.weeklyAnalyticsReportFrom(r.from), body, link: `/admin/analytics?from=${r.from}&to=${r.to}` })));
   await setState("analytics:weekly", { week: monday, at: Date.now(), views: cur.views, uniques: cur.uniques });
   return { sent: ids.length, week: monday, views: cur.views };
 }

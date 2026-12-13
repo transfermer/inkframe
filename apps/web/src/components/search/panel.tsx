@@ -1,9 +1,10 @@
 "use client";
 
+import tx from "@locale/components/search/panel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { highlight, loadIndex, snippet, type Hit, type SearchIndex } from "@/lib/search/engine";
 
-const KIND: Record<string, string> = { post: "文章", page: "頁面", work: "作品" };
+const KIND: Record<string, string> = { post: tx.posts, page: tx.pages, work: tx.works };
 
 function Marked({ text, terms }: { text: string; terms: string[] }) {
   return (
@@ -23,7 +24,7 @@ export function SearchPanel({ initialQuery = "", autoFocus = true, onNavigate, c
   const list = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
-    loadIndex().then(setIdx, () => setErr("無法載入搜尋索引"));
+    loadIndex().then(setIdx, () => setErr(tx.couldntLoadSearchIndex));
   }, []);
 
   const hits: Hit[] = useMemo(() => (idx && q.trim() ? idx.search(q, compact ? 12 : 50) : []), [idx, q, compact]);
@@ -55,14 +56,14 @@ export function SearchPanel({ initialQuery = "", autoFocus = true, onNavigate, c
           value={q}
           onChange={(e) => { setQ(e.target.value); setSel(0); }}
           onKeyDown={onKey}
-          placeholder="搜尋文章、標籤、程式碼關鍵字⋯"
-          aria-label="搜尋"
+          placeholder={tx.searchPostsTagsCode}
+          aria-label={tx.search}
           role="combobox"
           aria-expanded={hits.length > 0}
           aria-controls="srch-results"
           name="q"
         />
-        {idx ? <span className="mono muted">{idx.docs.length} 篇</span> : <span className="mono muted">載入中⋯</span>}
+        {idx ? <span className="mono muted">{idx.docs.length} {tx.posts2}</span> : <span className="mono muted">{tx.loading}</span>}
       </div>
       {err ? <div className="err" style={{ margin: 12 }}>{err}</div> : null}
       {q.trim() && idx ? (
@@ -82,10 +83,10 @@ export function SearchPanel({ initialQuery = "", autoFocus = true, onNavigate, c
             ))}
           </ol>
         ) : (
-          <div className="srch-empty muted">找不到「{q}」的相關內容。</div>
+          <div className="srch-empty muted">{tx.noResults(q)}</div>
         )
       ) : compact ? (
-        <div className="srch-empty muted mono">↑↓ 選擇 · Enter 開啟 · Esc 關閉 · 支援中文、C++ / .NET / camelCase / snake_case</div>
+        <div className="srch-empty muted mono">{tx.selectEnterOpenEsc}</div>
       ) : null}
     </div>
   );

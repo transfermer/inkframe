@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/subscribe/form";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { solvePow, type PowToken } from "@/lib/client/pow";
 
@@ -35,11 +36,11 @@ export function SubscribeForm({ categories, tags }: { categories: Opt[]; tags: O
         body: JSON.stringify({ email, website: hp.current?.value ?? "", scope: { all, categories: all ? [] : cats, tags: all ? [] : tgs }, pow: solved }),
       });
       const j = (await r.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string };
-      setMsg(r.ok ? { ok: true, text: j.message ?? "請到信箱點擊確認連結。" } : { ok: false, text: j.error ?? "訂閱失敗" });
+      setMsg(r.ok ? { ok: true, text: j.message ?? tx.checkInboxClickConfirmation } : { ok: false, text: j.error ?? tx.subscriptionFailed });
       if (r.ok) setEmail("");
     } catch (err) {
       pow.current = null;
-      setMsg({ ok: false, text: err instanceof Error ? err.message : "訂閱失敗" });
+      setMsg({ ok: false, text: err instanceof Error ? err.message : tx.subscriptionFailed });
     } finally {
       setBusy(false);
     }
@@ -47,16 +48,16 @@ export function SubscribeForm({ categories, tags }: { categories: Opt[]; tags: O
 
   return (
     <div className="sub-box" data-testid="subscribe">
-      <b>Email 訂閱新文章</b>
+      <b>{tx.getNewPostsEmail}</b>
       <form onSubmit={submit} onFocus={warm}>
         <input className="input" type="email" name="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         <input ref={hp} className="cm-hp" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden />
-        <button className="btn pri" type="submit" disabled={busy}>{busy ? "驗證中⋯" : "訂閱 →"}</button>
+        <button className="btn pri" type="submit" disabled={busy}>{busy ? tx.verifying : tx.subscribe2}</button>
       </form>
       {categories.length || tags.length ? (
         <div className="sub-scope">
-          <label><input type="radio" name="scope" checked={all} onChange={() => setAll(true)} /> 全部文章</label>
-          <label><input type="radio" name="scope" checked={!all} onChange={() => setAll(false)} /> 只要特定分類 / 標籤</label>
+          <label><input type="radio" name="scope" checked={all} onChange={() => setAll(true)} /> {tx.allPosts}</label>
+          <label><input type="radio" name="scope" checked={!all} onChange={() => setAll(false)} /> {tx.onlyCertainCategoriesTags}</label>
         </div>
       ) : null}
       {!all ? (
@@ -66,7 +67,7 @@ export function SubscribeForm({ categories, tags }: { categories: Opt[]; tags: O
         </div>
       ) : null}
       {msg ? <div className={msg.ok ? "ok" : "err"} role="status">{msg.text}</div> : null}
-      <p className="help" style={{ margin: 0 }}>會先寄一封確認信（雙重確認）。每封信都有一鍵取消訂閱連結。也可以用 <a href="/rss.xml">RSS</a> / <a href="/feed.json">JSON Feed</a> 訂閱。</p>
+      <p className="help" style={{ margin: 0 }}>{tx.confirmationEmailSentFirst} <a href="/rss.xml">RSS</a> / <a href="/feed.json">JSON Feed</a> {tx.text3}</p>
     </div>
   );
 }
@@ -80,12 +81,12 @@ export function TokenAction({ kind }: { kind: "confirm" | "unsubscribe" }) {
   const state = new URLSearchParams(qs);
   const t = state.get("t") ?? "";
   const r = state.get("r");
-  if (r === "ok") return <div className="ok" role="status">{kind === "confirm" ? "訂閱完成，之後有新文章會寄信通知你。" : "已取消訂閱，之後不會再收到任何信。"}</div>;
-  if (r === "bad" || !t) return <div className="err" role="status">連結無效或已過期。</div>;
+  if (r === "ok") return <div className="ok" role="status">{kind === "confirm" ? tx.subscribedYoullGetEmail : tx.unsubscribedWontReceiveAny}</div>;
+  if (r === "bad" || !t) return <div className="err" role="status">{tx.linkInvalidHasExpired}</div>;
   return (
     <form method="post" action={kind === "confirm" ? "/api/subscribe/confirm" : "/api/subscribe/unsubscribe"}>
       <input type="hidden" name="t" value={t} />
-      <button className="btn pri" type="submit">{kind === "confirm" ? "確認訂閱 →" : "取消訂閱"}</button>
+      <button className="btn pri" type="submit">{kind === "confirm" ? tx.confirmSubscription2 : tx.unsubscribe}</button>
     </form>
   );
 }

@@ -1,5 +1,6 @@
+import tx from "@locale/components/site";
 import { Logo } from "@inkframe/ui";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { fmtDate, fmtTime, nowMs } from "@/lib/format";
 import { DEFAULT_SETTINGS, type AllSettings, type NavSettings } from "@/server/settings";
 import { SearchLauncher } from "./search/launcher";
@@ -14,7 +15,7 @@ export function SiteHeader({ active, navPages = [], nav }: { active?: string; na
     <header className="site-h">
       <div className="wrap">
         <Logo as="a" href="/" />
-        <nav className="site-nav" aria-label="主要導覽">
+        <nav className="site-nav" aria-label={tx.mainNavigation}>
           <a href="/" className={active === "posts" ? "on" : undefined}>{t.site.nav.posts}</a>
           {n.works ? <a href="/works" className={active === "works" ? "on" : undefined}>{t.site.nav.works}</a> : null}
           {n.photos ? <a href="/photos" className={active === "photos" ? "on" : undefined}>{t.site.nav.photos}</a> : null}
@@ -40,7 +41,7 @@ export function SiteFooter({ settings }: { settings: AllSettings }) {
           {t.site.statusOk} · {t.site.generated} <RelTime at={at} fallback={`${fmtDate(at, "ymd", settings.site.timezone)} ${fmtTime(at, settings.site.timezone)}`} />
         </span>
         <span>
-          <a href="/rss.xml">RSS</a> · <a href="/atom.xml">Atom</a> · <a href="/feed.json">JSON</a>{settings.nav.subscribe ? <> · <a href="/subscribe">訂閱</a></> : null} · © {new Date(at).getFullYear()} {settings.site.title}
+          <a href="/rss.xml">RSS</a> · <a href="/atom.xml">Atom</a> · <a href="/feed.json">JSON</a>{settings.nav.subscribe ? <> · <a href="/subscribe">{tx.subscribe}</a></> : null} · © {new Date(at).getFullYear()} {settings.site.title}
         </span>
       </div>
     </footer>

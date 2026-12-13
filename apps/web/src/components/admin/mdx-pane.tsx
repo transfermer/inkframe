@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/admin/mdx-pane";
 import "@mdxeditor/editor/style.css";
 import {
   MDXEditor,
@@ -31,7 +32,7 @@ import {
 } from "@mdxeditor/editor";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { looksLikeMarkdown, normalizePastedHtml, normalizePastedMarkdown } from "./paste";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { MDX_COMPONENTS } from "@/lib/mdx/registry";
 
 const jsxDescriptors: JsxComponentDescriptor[] = [
@@ -63,12 +64,12 @@ function Toolbar({ mdx, onPickImage }: { mdx: boolean; onPickImage: () => Promis
   const [menu, setMenu] = useState(false);
   const e = t.admin.editor;
   return (
-    <div className="toolbar" role="toolbar" aria-label="格式">
-      <button type="button" onClick={() => blockType("h2")} title="標題 2">H2</button>
-      <button type="button" onClick={() => format("bold")} title="粗體">B</button>
-      <button type="button" onClick={() => format("italic")} title="斜體"><i>I</i></button>
-      <button type="button" onClick={() => blockType("quote")} title="引用">“ ”</button>
-      <button type="button" onClick={() => codeBlock({ language: "ts", code: "" })} title="程式碼區塊">&lt;/&gt;</button>
+    <div className="toolbar" role="toolbar" aria-label={tx.format}>
+      <button type="button" onClick={() => blockType("h2")} title={tx.heading2}>H2</button>
+      <button type="button" onClick={() => format("bold")} title={tx.bold}>B</button>
+      <button type="button" onClick={() => format("italic")} title={tx.italic}><i>I</i></button>
+      <button type="button" onClick={() => blockType("quote")} title={tx.quote}>“ ”</button>
+      <button type="button" onClick={() => codeBlock({ language: "ts", code: "" })} title={tx.codeBlock}>&lt;/&gt;</button>
       <button
         type="button"
         onClick={async () => {
@@ -93,7 +94,7 @@ function Toolbar({ mdx, onPickImage }: { mdx: boolean; onPickImage: () => Promis
                       kind: "flow",
                       name,
                       props: { ...def.defaults },
-                      children: def.hasChildren ? [{ type: "paragraph", children: [{ type: "text", value: "內容" }] }] : [],
+                      children: def.hasChildren ? [{ type: "paragraph", children: [{ type: "text", value: tx.content }] }] : [],
                     });
                   }}
                 >
@@ -200,8 +201,8 @@ export default function MdxPane({ markdown, mdx, onChange, onPickImage, onError,
         imagePlugin({
           imageUploadHandler: (file) =>
             uploadPastedImage(file).catch((e: unknown) => {
-              const m = e instanceof Error ? e.message : "上傳失敗";
-              notify?.(`圖片上傳失敗：${m}`);
+              const m = e instanceof Error ? e.message : tx.uploadFailed;
+              notify?.(tx.imageUploadFailed(m));
               throw e;
             }),
         }),

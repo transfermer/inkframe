@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/comments/island";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { renderCommentMarkdown } from "@/lib/comment-md";
 import type { PowChallenge } from "@/lib/pow";
@@ -45,7 +46,7 @@ function startPow(postId: number): { promise: Promise<Solved>; challenge: Promis
   let worker: Worker | null = null;
   const challenge = fetch("/api/pow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: `post-${postId}` }) }).then(async (r) => {
     const j = (await r.json()) as PowChallenge & { error?: string };
-    if (!r.ok) throw new Error(j.error || "無法取得驗證");
+    if (!r.ok) throw new Error(j.error || tx.couldntGetChallenge);
     return j;
   });
   const promise = challenge.then(
@@ -58,7 +59,7 @@ function startPow(postId: number): { promise: Promise<Solved>; challenge: Promis
             worker?.terminate();
           }
         };
-        worker.onerror = () => reject(new Error("驗證程式無法執行"));
+        worker.onerror = () => reject(new Error(tx.verificationWorkerCouldntRun));
         worker.postMessage({ token: c.token, difficulty: c.difficulty });
       }),
   );
@@ -110,14 +111,14 @@ function CommentForm({ postId, parent, me, github, onDone, onCancel, onSignOut }
     setErr(null);
     warm();
     try {
-      setBusy("驗證中⋯");
+      setBusy(tx.verifying);
       const c = await pow.current!.challenge;
       if (c.expiresAt - Date.now() < 15_000) {
         pow.current = startPow(postId);
         await pow.current.challenge;
       }
       const sol = await pow.current!.promise;
-      setBusy("送出中⋯");
+      setBusy(tx.sending);
       const res = await fetch("/api/comment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -126,7 +127,7 @@ function CommentForm({ postId, parent, me, github, onDone, onCancel, onSignOut }
       const j = (await res.json().catch(() => ({}))) as { error?: string; code?: string; status?: "approved" | "pending" };
       if (j.code !== "fast") pow.current = null; // challenge consumed (or invalid): get a fresh one next time
       if (!res.ok) {
-        setErr(j.error || "送出失敗");
+        setErr(j.error || tx.sendFailed);
         return;
       }
       if (!me) localStorage.setItem("if_guest", JSON.stringify({ name, email }));
@@ -134,7 +135,7 @@ function CommentForm({ postId, parent, me, github, onDone, onCancel, onSignOut }
       onDone(j.status ?? "pending");
     } catch (e) {
       pow.current = null;
-      setErr(e instanceof Error ? e.message : "送出失敗");
+      setErr(e instanceof Error ? e.message : tx.sendFailed);
     } finally {
       setBusy(null);
     }
@@ -142,33 +143,33 @@ function CommentForm({ postId, parent, me, github, onDone, onCancel, onSignOut }
 
   return (
     <form className="cm-form" onSubmit={submit} onFocus={warm}>
-      {parent ? <div className="mono muted cm-replying">回覆 {parent.name || "已刪除的留言"}</div> : null}
+      {parent ? <div className="mono muted cm-replying">{tx.reply} {parent.name || tx.deletedComment}</div> : null}
       {me ? (
         <div className="cm-me">
           {me.avatar ? <img className="cm-av" src={me.avatar} alt="" width={28} height={28} /> : null}
-          <span>以 <b>{me.name}</b> 身分留言</span>
-          <button type="button" className="lnk" onClick={onSignOut}>登出</button>
+          <span>{tx.commenting} <b>{me.name}</b> {tx.commentingAsSuffix}</span>
+          <button type="button" className="lnk" onClick={onSignOut}>{tx.signOut}</button>
         </div>
       ) : (
         <div className="cm-ids">
-          <input className="input" name="name" placeholder="暱稱" aria-label="暱稱" maxLength={40} required value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
-          <input className="input" name="email" type="email" placeholder="電子郵件（不公開）" aria-label="電子郵件" maxLength={254} required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-          {github ? <a className="btn sm" href={`/auth/github?mode=guest&next=${encodeURIComponent((typeof window === "undefined" ? "/" : window.location.pathname) + "#comments")}`}>GitHub 登入</a> : null}
+          <input className="input" name="name" placeholder={tx.name} aria-label={tx.name} maxLength={40} required value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
+          <input className="input" name="email" type="email" placeholder={tx.emailNotShown} aria-label={tx.email} maxLength={254} required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          {github ? <a className="btn sm" href={`/auth/github?mode=guest&next=${encodeURIComponent((typeof window === "undefined" ? "/" : window.location.pathname) + "#comments")}`}>{tx.signGithub}</a> : null}
         </div>
       )}
       <div className="cm-hp" aria-hidden>
         <label>
-          網站
+          {tx.website}
           <input name="website" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} />
         </label>
       </div>
-      <textarea className="textarea" name="body" placeholder="寫下你的想法⋯ 支援 **粗體**、*斜體*、`程式碼`、> 引用、連結" aria-label="留言內容" required maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} />
+      <textarea className="textarea" name="body" placeholder={tx.shareThoughtsSupportsBold} aria-label={tx.comment} required maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} />
       {err ? <div className="err" role="alert">{err}</div> : null}
       <div className="cm-acts">
-        <span className="mono muted">{busy ?? "Markdown 子集 · 送出前於瀏覽器完成工作量證明"}</span>
+        <span className="mono muted">{busy ?? tx.markdownSubsetProofWork}</span>
         <span style={{ display: "flex", gap: 8 }}>
-          {onCancel ? <button type="button" className="btn sm ghost" onClick={onCancel}>取消</button> : null}
-          <button type="submit" className="btn sm pri" disabled={!!busy}>{parent ? "送出回覆" : "送出留言"}</button>
+          {onCancel ? <button type="button" className="btn sm ghost" onClick={onCancel}>{tx.cancel}</button> : null}
+          <button type="submit" className="btn sm pri" disabled={!!busy}>{parent ? tx.sendReply : tx.postComment}</button>
         </span>
       </div>
     </form>
@@ -244,7 +245,7 @@ export function CommentsIsland({ postId, enabled: enabledStatic, tz }: { postId:
     if (liked[c.id]) return;
     const r = await fetch("/api/comment/like", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id }) });
     const j = (await r.json().catch(() => ({}))) as { likes?: number; error?: string };
-    if (!r.ok) return setNotice(j.error ?? "按讚失敗");
+    if (!r.ok) return setNotice(j.error ?? tx.likeFailed);
     const next = { ...liked, [c.id]: j.likes ?? c.likes + 1 };
     setLiked(next);
     localStorage.setItem("if_likes", JSON.stringify(next));
@@ -257,7 +258,7 @@ export function CommentsIsland({ postId, enabled: enabledStatic, tz }: { postId:
 
   function done(status: "approved" | "pending") {
     setReplyTo(null);
-    setNotice(status === "approved" ? "留言已發布。" : "留言已送出，審核通過後會顯示在這裡。");
+    setNotice(status === "approved" ? tx.commentPublished : tx.commentSentWillAppear);
     if (status === "approved") void load();
   }
 
@@ -267,14 +268,14 @@ export function CommentsIsland({ postId, enabled: enabledStatic, tz }: { postId:
     (tree.get(parent) ?? []).map((c) => (
       <li key={c.id} id={`c-${c.id}`} className={`cm-item d${c.depth}`}>
         {c.deleted ? (
-          <div className="cm-dead mono muted">此留言已刪除</div>
+          <div className="cm-dead mono muted">{tx.commentWasDeleted}</div>
         ) : (
           <div className="cm-card">
             <div className="cm-h">
               {c.avatar ? <img className="cm-av" src={c.avatar} alt="" width={36} height={36} loading="lazy" /> : <Identicon seed={c.ident} />}
               <div>
                 <b>{c.name}</b>
-                {c.staff ? <span className="tag cm-staff">站長</span> : null}
+                {c.staff ? <span className="tag cm-staff">{tx.author}</span> : null}
                 <div className="mono muted">{fmt(c.createdAt, tz)}</div>
               </div>
             </div>
@@ -283,7 +284,7 @@ export function CommentsIsland({ postId, enabled: enabledStatic, tz }: { postId:
               <button type="button" className={`cm-like${liked[c.id] ? " on" : ""}`} onClick={() => like(c)} aria-pressed={!!liked[c.id]}>
                 ▲ {liked[c.id] ? Math.max(liked[c.id], c.likes) : c.likes}
               </button>
-              {enabled ? <button type="button" className="lnk" onClick={() => setReplyTo(replyTo === c.id ? null : c.id)}>回覆</button> : null}
+              {enabled ? <button type="button" className="lnk" onClick={() => setReplyTo(replyTo === c.id ? null : c.id)}>{tx.reply}</button> : null}
             </div>
           </div>
         )}
@@ -295,20 +296,20 @@ export function CommentsIsland({ postId, enabled: enabledStatic, tz }: { postId:
     ));
 
   return (
-    <section className="cm g12" id="comments" ref={ref} aria-label="留言">
+    <section className="cm g12" id="comments" ref={ref} aria-label={tx.comments}>
       <div className="cm-side">
-        <h2>留言</h2>
-        <div className="mono muted">{data ? `${data.count} 則` : "⋯"}</div>
+        <h2>{tx.comments}</h2>
+        <div className="mono muted">{data ? tx.text2(data.count) : "⋯"}</div>
       </div>
       <div className="cm-main">
         {notice ? <div className="ok" role="status">{notice}</div> : null}
-        {loadErr ? <div className="err">留言載入失敗。</div> : null}
-        {data && !data.comments.length ? <p className="muted cm-empty">還沒有留言。</p> : null}
-        {data ? <ol className="cm-list root">{renderList(null)}</ol> : <p className="muted cm-empty">載入留言⋯</p>}
+        {loadErr ? <div className="err">{tx.commentsFailedLoad}</div> : null}
+        {data && !data.comments.length ? <p className="muted cm-empty">{tx.noCommentsYet}</p> : null}
+        {data ? <ol className="cm-list root">{renderList(null)}</ol> : <p className="muted cm-empty">{tx.loadingComments}</p>}
         {enabled ? (
           replyTo === null ? <CommentForm postId={postId} parent={null} me={me} github={!!data?.github} onDone={done} onSignOut={signOut} /> : null
         ) : (
-          <p className="mono muted cm-closed">此文章已關閉留言</p>
+          <p className="mono muted cm-closed">{tx.commentsClosedPost}</p>
         )}
       </div>
     </section>

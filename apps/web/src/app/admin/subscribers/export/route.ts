@@ -1,3 +1,4 @@
+import tx from "@locale/app/admin/subscribers/export/route";
 import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { AuthError, requirePermission } from "@/server/auth/session";
@@ -29,7 +30,7 @@ export async function GET(req: Request) {
   const rows = await db.select().from(subscribers).where(STATUS.has(st) ? eq(subscribers.status, st as "confirmed") : undefined).orderBy(asc(subscribers.id)).limit(50_000).all();
   const head = ["id", "email", "status", "scope", "created_at", "confirmed_at", "unsubscribed_at", "last_sent_at", "sent_count"];
   const lines = [head.join(","), ...rows.map((r) => [r.id, r.email, r.status, r.scope, iso(r.createdAt), iso(r.confirmedAt), iso(r.unsubscribedAt), iso(r.lastSentAt), r.sentCount].map(cell).join(","))];
-  await audit({ action: "subscriber.export", entityType: "subscriber", label: "匯出 CSV", summary: `${rows.length} 筆${STATUS.has(st) ? `（${st}）` : ""}` });
+  await audit({ action: "subscriber.export", entityType: "subscriber", label: tx.exportCsv, summary: tx.rows(rows.length, STATUS.has(st) ? tx.text(st) : "") });
   return new NextResponse("\uFEFF" + lines.join("\r\n") + "\r\n", {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

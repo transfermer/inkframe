@@ -1,4 +1,5 @@
 /** Fetch a PoW challenge for `scope` and solve it in the Web Worker (public/pow-worker.v1.js). */
+import tx from "@locale/lib/client/pow";
 export type PowToken = { token: string; nonce: string };
 
 export function solvePow(scope: string): { promise: Promise<PowToken>; cancel: () => void } {
@@ -6,7 +7,7 @@ export function solvePow(scope: string): { promise: Promise<PowToken>; cancel: (
   const promise = fetch("/api/pow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope }) })
     .then(async (r) => {
       const j = (await r.json()) as { token: string; difficulty: number; error?: string };
-      if (!r.ok) throw new Error(j.error || "無法取得驗證");
+      if (!r.ok) throw new Error(j.error || tx.couldntGetChallenge);
       return j;
     })
     .then(
@@ -19,7 +20,7 @@ export function solvePow(scope: string): { promise: Promise<PowToken>; cancel: (
               worker?.terminate();
             }
           };
-          worker.onerror = () => reject(new Error("驗證程式無法執行"));
+          worker.onerror = () => reject(new Error(tx.verificationWorkerCouldntRun));
           worker.postMessage({ token: c.token, difficulty: c.difficulty });
         }),
     );

@@ -1,8 +1,9 @@
 "use client";
 
+import tx from "@locale/components/admin/nav";
 import { Logo } from "@inkframe/ui";
 import { usePathname } from "next/navigation";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 
 type Item = { href?: string; label: string; count?: number; badge?: number; soon?: boolean; perm?: boolean };
 
@@ -61,14 +62,14 @@ export function AdminNav({ counts, user, perms }: {
           <div className="grp mono">{g.title}</div>
           {g.items.map((it) =>
             it.soon || !it.href || it.perm === false ? (
-              <div key={it.label} className="it off" aria-disabled title={it.soon ? t.admin.soon : "權限不足"}>
+              <div key={it.label} className="it off" aria-disabled title={it.soon ? t.admin.soon : tx.permissionDenied}>
                 <span>{it.label}</span>
                 {it.soon ? <small>{t.admin.soon}</small> : null}
               </div>
             ) : (
               <a key={it.label} href={it.href} className={`it${isOn(it.href) ? " on" : ""}`}>
                 <span>{it.label}</span>
-                {it.badge ? <span className="nav-badge" aria-label={`${it.badge} 則未處理`}>{it.badge}</span> : it.count != null ? <b>{it.count}</b> : null}
+                {it.badge ? <span className="nav-badge" aria-label={tx.pending(it.badge)}>{it.badge}</span> : it.count != null ? <b>{it.count}</b> : null}
               </a>
             ),
           )}
@@ -78,7 +79,7 @@ export function AdminNav({ counts, user, perms }: {
         <div style={{ fontWeight: 700 }}>{user.name}</div>
         <div className="mono muted">{t.admin.roles[user.role as keyof typeof t.admin.roles] ?? user.role}</div>
         <div style={{ marginTop: 8, display: "flex", gap: 12 }}>
-          <a className="mono" href="/" target="_blank" rel="noreferrer">前台 ↗</a>
+          <a className="mono" href="/" target="_blank" rel="noreferrer">{tx.site}</a>
           <form action="/admin/logout" method="post" style={{ display: "inline" }}>
             <button className="lnk" type="submit">{t.admin.actions.signOut}</button>
           </form>

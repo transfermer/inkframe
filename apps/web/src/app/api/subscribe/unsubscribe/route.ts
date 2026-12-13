@@ -1,3 +1,4 @@
+import tx from "@locale/app/api/subscribe/unsubscribe/route";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/server/db";
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
     oneClick = form?.get("List-Unsubscribe") === "One-Click";
     t = t ?? (form?.get("t") ? String(form.get("t")) : null);
   }
-  const done = await unsubscribe(t, oneClick ? "一鍵取消（郵件用戶端）" : "取消訂閱頁面");
+  const done = await unsubscribe(t, oneClick ? tx.oneClickUnsubscribeMail : tx.unsubscribePage);
   if (oneClick) return new NextResponse(done ? "unsubscribed" : "unknown token", { status: done ? 200 : 404, headers: { "Cache-Control": "no-store" } });
   const page = new URL("/subscribe/unsubscribe", req.url);
   page.searchParams.set("r", done ? "ok" : "bad");

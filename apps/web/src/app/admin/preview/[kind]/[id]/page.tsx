@@ -1,3 +1,4 @@
+import tx from "@locale/app/admin/preview/[kind]/[id]/page";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { canOn } from "@/lib/rbac";
@@ -26,14 +27,14 @@ export default async function Preview({ params }: { params: Promise<{ kind: stri
     const [data, settings] = await Promise.all([loadBlocksData(doc), getSettings()]);
     return (
       <div style={{ gridColumn: "1 / -1" }}>
-        <div className="top"><span className="crumb">預覽 · {row.status === "published" ? "已發布" : "草稿"}（未公開快取）</span><a className="btn sm" href={`/admin/pages/${id}`}>回到編輯</a></div>
+        <div className="top"><span className="crumb">{tx.previewNotPubliclyCached(row.status === "published" ? tx.published : tx.draft)}</span><a className="btn sm" href={`/admin/pages/${id}`}>{tx.backEditor}</a></div>
         <main className="wrap blk-page"><BlocksView doc={doc} data={data} tz={settings.site.timezone} /></main>
       </div>
     );
   }
   return (
     <div style={{ gridColumn: "1 / -1" }}>
-      <div className="top"><span className="crumb">預覽 · {row.status === "published" ? "已發布" : "草稿"}（未公開快取）</span><a className="btn sm" href={`/admin/${kind}s/${id}`}>回到編輯</a></div>
+      <div className="top"><span className="crumb">{tx.previewNotPubliclyCached(row.status === "published" ? tx.published : tx.draft)}</span><a className="btn sm" href={`/admin/${kind}s/${id}`}>{tx.backEditor}</a></div>
       <main className="wrap">
         <header className="art-h g12"><div className="meta" /><h1>{row.title}</h1>{row.excerpt ? <p className="lede">{row.excerpt}</p> : null}</header>
         <div className="art-b g12"><aside /><div className="prose"><RenderHast hast={row.hast} /></div></div>

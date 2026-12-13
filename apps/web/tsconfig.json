@@ -31,6 +31,9 @@
       ],
       "@platform": [
         "./src/server/platform/cloudflare.ts"
+      ],
+      "@locale/*": [
+        "./src/i18n/en/*"
       ]
     }
   },

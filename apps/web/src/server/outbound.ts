@@ -1,3 +1,4 @@
+import tx from "@locale/server/outbound";
 import "server-only";
 import type { AppEnv } from "./platform/types";
 
@@ -17,10 +18,10 @@ export function checkUrl(raw: string, env: AppEnv): URL {
   try {
     u = new URL(raw);
   } catch {
-    throw new OutboundError("網址格式不正確");
+    throw new OutboundError(tx.invalidUrl);
   }
-  if (u.protocol !== "http:" && u.protocol !== "https:") throw new OutboundError("只允許 http / https");
-  if (env.INKFRAME_ALLOW_PRIVATE_FETCH !== "1" && PRIVATE.test(u.hostname)) throw new OutboundError("不允許內部網址");
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new OutboundError(tx.onlyHttpHttpsAllowed);
+  if (env.INKFRAME_ALLOW_PRIVATE_FETCH !== "1" && PRIVATE.test(u.hostname)) throw new OutboundError(tx.internalUrlsNotAllowed);
   return u;
 }
 

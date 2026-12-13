@@ -1,3 +1,4 @@
+import tx from "@locale/server/actions/_util";
 import "server-only";
 import { unstable_rethrow } from "next/navigation";
 import { AuthError, getCurrentUser } from "../auth/session";
@@ -16,7 +17,7 @@ async function actionGuard() {
   if (g.ok) return;
   const u = await getCurrentUser();
   if (u?.role === "admin") return;
-  throw new UserError("你的連線已被封鎖");
+  throw new UserError(tx.connectionHasBeenBlocked);
 }
 
 export async function act<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
@@ -28,6 +29,6 @@ export async function act<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
     if (e instanceof AuthError || e instanceof UserError || e instanceof StorageConfigError) return { ok: false, error: e.message };
     console.error("[action]", e);
     logError("action", e);
-    return { ok: false, error: e instanceof Error && e.message.startsWith("GitHub") ? e.message : "發生錯誤，請稍後再試" };
+    return { ok: false, error: e instanceof Error && e.message.startsWith("GitHub") ? e.message : tx.somethingWentWrongPlease };
   }
 }

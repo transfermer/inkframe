@@ -1,3 +1,4 @@
+import tx from "@locale/app/admin/layout";
 import { sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -6,7 +7,7 @@ import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 
-export const metadata: Metadata = { title: "管理後台", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: tx.admin, robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 /** Thin server shell: one session lookup + one count query, everything else is client UI. */

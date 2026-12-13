@@ -1,3 +1,4 @@
+import tx from "@locale/app/(site)/[slug]/page";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/site";
@@ -17,7 +18,7 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = decodeURIComponent((await params).slug);
   const [p, base] = await Promise.all([getPublicPageCached(slug), siteBaseUrl()]);
-  if (!p) return { title: "找不到頁面" };
+  if (!p) return { title: tx.pageNotFound };
   const description = p.seoDescription || p.excerpt || undefined;
   return {
     title: p.seoTitle || p.title,

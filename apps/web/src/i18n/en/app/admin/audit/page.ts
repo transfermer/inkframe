@@ -1,0 +1,30 @@
+/** UI strings for src/app/admin/audit/page (English — the source of truth for the shape). */
+const en = {
+  field: "Field",
+  before: "Before",
+  after: "After",
+  permissionDeniedAdminsOnly: "Permission denied (admins only).",
+  entriesKeptDays: (a: unknown, b: unknown) => `${a} ${Number(a) === 1 ? "entry" : "entries"} · kept ${b} ${Number(b) === 1 ? "day" : "days"}`,
+  everyAdminChangePosts: "Every admin change (posts, pages, categories, media, comments, users, settings, security, links, works, albums) leaves a record: actor, action, target, a before/after summary and a hashed IP.",
+  actor: "Actor",
+  allActors: "All actors",
+  target: "Target",
+  allTargets: "All targets",
+  text: (a: unknown) => `(${a})`,
+  action: "Action",
+  allActions: "All actions",
+  from: "From",
+  to: "To",
+  searchTargetContent: "Search target / content",
+  filter: "Filter",
+  clear: "Clear",
+  time: "Time",
+  targetChange: "Target / change",
+  ipHash: "IP hash",
+  changes: "Changes",
+  noMatchingEntries: "No matching entries",
+  newer: "← Newer",
+  older: "Older →",
+};
+
+export default en;

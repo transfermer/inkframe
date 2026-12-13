@@ -1,5 +1,6 @@
 /** Role-based access control. The permission map is code (versioned with the app),
  *  roles are stored per user in `users.role`. */
+import tx from "@locale/lib/rbac";
 export const ROLES = ["admin", "editor", "author", "contributor", "guest"] as const;
 /** Roles that may enter the admin. `guest` = registered commenter (GitHub), no admin access. */
 export const STAFF_ROLES = ["admin", "editor", "author", "contributor"] as const;
@@ -50,30 +51,30 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
 
 /** Labels for the permission matrix (使用者與權限). */
 export const PERMISSION_LABELS: Record<Permission, string> = {
-  "post.create": "新增文章",
-  "post.edit.own": "編輯自己的文章",
-  "post.edit.any": "編輯所有文章",
-  "post.publish.own": "發布自己的文章",
-  "post.publish.any": "發布所有文章",
-  "post.delete.own": "刪除自己的文章",
-  "post.delete.any": "刪除所有文章",
-  "page.manage": "頁面與區塊頁",
-  "taxonomy.manage": "分類與標籤",
-  "media.upload": "上傳媒體",
-  "media.manage.any": "管理所有媒體",
-  "users.manage": "使用者與角色",
-  "settings.manage": "網站設定",
-  "site.revalidate": "重新生成 / 清除快取",
-  "comments.moderate": "審核評論",
-  "security.manage": "安全與封鎖",
-  "links.manage": "友鏈",
-  "works.manage": "作品",
-  "photos.manage": "相簿",
-  "audit.view": "稽核日誌",
-  "subscribers.manage": "訂閱者",
-  "analytics.view": "統計分析",
-  "diagnostics.view": "系統診斷",
-  "backup.manage": "備份與還原",
+  "post.create": tx.createPosts,
+  "post.edit.own": tx.editOwnPosts,
+  "post.edit.any": tx.editAllPosts,
+  "post.publish.own": tx.publishOwnPosts,
+  "post.publish.any": tx.publishAllPosts,
+  "post.delete.own": tx.deleteOwnPosts,
+  "post.delete.any": tx.deleteAllPosts,
+  "page.manage": tx.pagesBlockPages,
+  "taxonomy.manage": tx.categoriesTags,
+  "media.upload": tx.uploadMedia,
+  "media.manage.any": tx.manageAllMedia,
+  "users.manage": tx.usersRoles,
+  "settings.manage": tx.siteSettings,
+  "site.revalidate": tx.regeneratePurgeCache,
+  "comments.moderate": tx.moderateComments,
+  "security.manage": tx.securityBans,
+  "links.manage": tx.links,
+  "works.manage": tx.works,
+  "photos.manage": tx.albums,
+  "audit.view": tx.auditLog,
+  "subscribers.manage": tx.subscribers,
+  "analytics.view": tx.analytics,
+  "diagnostics.view": tx.diagnostics,
+  "backup.manage": tx.backupRestore,
 };
 
 export const ROLE_RANK: Record<Role, number> = { guest: 0, contributor: 1, author: 2, editor: 3, admin: 4 };

@@ -20,10 +20,14 @@ Outbound fetches go to scripts/mock_outbound.py (argv[5], default http://127.0.0
 Run on a FRESH database (rate-limit windows are 10 minutes).
 """
 import hashlib
+import os
 import json
 import re
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from i18n import LOCALE, T, pre  # noqa: E402  UI strings of the locale under test
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -67,11 +71,11 @@ with sync_playwright() as p:
     ed.click()
     pg.keyboard.type("這是一篇由自動化測試建立的文章，用來驗證發布流程與頁面重新生成。")
     pg.keyboard.press("Enter")
-    pg.click("text=MDX 元件 +")
-    pg.click("text=Note 註記")
+    pg.click(f"text={T('common.admin.editor.mdxInsert')}")
+    pg.click(f"text={T('lib/mdx/registry.note')}")
     pg.wait_for_timeout(500)
-    pg.click(".top >> text=發布 →")
-    pg.wait_for_selector("text=已發布", timeout=30000)
+    pg.click(f".top >> text={T('common.admin.actions.publish')}")
+    pg.wait_for_selector(f"text={T('common.admin.status.published')}", timeout=30000)
     post_url = pg.url
     ok("create + publish MDX post", re.search(r"/admin/posts/\d+$", post_url), post_url)
     slug = pg.locator(".side input").first.input_value()
@@ -86,7 +90,7 @@ with sync_playwright() as p:
     # 4. edit → revision + regenerate
     revs_before = pg.locator(".ver").count()
     pg.fill("textarea.title", TITLE + "（已修改）")
-    pg.click(".top >> text=更新 →")
+    pg.click(f".top >> text={T('common.admin.actions.update')}")
     pg.wait_for_timeout(2500)
     revs_after = pg.locator(".ver").count()
     ok("edit creates a revision", revs_after > revs_before, f"{revs_before} → {revs_after}")
@@ -99,7 +103,7 @@ with sync_playwright() as p:
     pg.locator(".ver button").nth(1).click()
     pg.wait_for_selector(".modal .diff", timeout=10000)
     ok("version diff modal", pg.locator(".modal .diff span").count() > 0)
-    pg.click(".modal >> text=關閉")
+    pg.click(f".modal >> text={T('common.admin.actions.close')}")
 
     # 5. media upload (browser-side compression)
     if IMAGE:
@@ -174,7 +178,7 @@ with sync_playwright() as p:
     gp.fill("#comments .cm-form textarea", GUEST_TEXT)
     gp.wait_for_timeout(3500)
     gp.click("#comments .cm-form button[type=submit]")
-    gp.wait_for_selector("text=審核通過後會顯示", timeout=60000)
+    gp.wait_for_selector(f"text={T('components/comments/island.commentSentWillAppear')}", timeout=60000)
     cj = comments_json()
     ok("guest comment with PoW → pending (not public yet)", cj["count"] == 0, f"public count {cj['count']}")
 
@@ -182,8 +186,8 @@ with sync_playwright() as p:
     pg.goto(f"{BASE}/admin/comments?status=pending")
     row = pg.locator("tr", has_text="路人甲").first
     cid = int(row.get_attribute("data-id"))
-    row.locator("button", has_text="核准").first.click()
-    pg.wait_for_selector(".ok >> text=已核准", timeout=20000)
+    row.locator("button", has_text=T("components/admin/comments-manager.approve")).first.click()
+    pg.wait_for_selector(f".ok >> text={T('components/admin/comments-manager.approved2')}", timeout=20000)
     cj = comments_json()
     ok("approve → comment in cached comments JSON", any(c["id"] == cid for c in cj["comments"]), f"count {cj['count']}")
 
@@ -200,8 +204,8 @@ with sync_playwright() as p:
     rid = r.json().get("id")
     pg.goto(f"{BASE}/admin/comments?status=pending")
     pg.locator(f"tr[data-id='{rid}'] input.chk").check()
-    pg.click(".bulk >> text=核准")
-    pg.wait_for_selector("text=已處理 1 則留言", timeout=20000)
+    pg.click(f".bulk >> text={T('components/admin/comments-manager.approve')}")
+    pg.wait_for_selector(f"text={T('components/admin/comments-manager.processedComments', 1)}", timeout=20000)
     cj = comments_json()
     reply = next((c for c in cj["comments"] if c["id"] == rid), None)
     gp.reload()
@@ -228,8 +232,8 @@ with sync_playwright() as p:
     pg.goto(f"{BASE}/admin/notifications")
     badge = pg.locator(".adm-nav .nav-badge").count()
     unread = int(re.search(r"\d+", pg.locator("[data-testid=unread-count]").inner_text()).group(0))
-    pg.click("text=全部標為已讀")
-    pg.wait_for_selector("[data-testid=unread-count]:has-text('未讀 0')", timeout=15000)
+    pg.click(f"text={T('components/notifications-list.markAllRead')}")
+    pg.wait_for_selector(f"[data-testid=unread-count]:has-text('{T('components/notifications-list.unread')} 0')", timeout=15000)
     ok("notification appears (badge) and marks read", unread >= 1 and badge >= 1 and pg.locator(".ntf li.unread").count() == 0, f"unread {unread}, badges {badge}")
 
     # P9. ban my IP: comment submit 403, static post page still 200; admin can still unban
@@ -238,22 +242,22 @@ with sync_playwright() as p:
     pg.fill(".ban-form input[name=value]", my_ip)
     pg.fill(".ban-form input[name=reason]", "smoke")
     pg.click(".ban-form button[type=submit]")
-    pg.wait_for_selector(f"text=已封鎖 {my_ip}", timeout=15000)
+    pg.wait_for_selector(f"text={T('components/admin/security-manager.banned', my_ip)}", timeout=15000)
     banned = api.post(f"{BASE}/api/comment", data=json.dumps({"postId": post_id, "body": "x"}), headers=H)
     page_ok = api.get(f"{BASE}/posts/{slug}").status
-    pg.locator("tr", has_text=my_ip).locator("button", has_text="解除").first.click()
-    pg.wait_for_selector(f"text=已解除 {my_ip}", timeout=15000)
+    pg.locator("tr", has_text=my_ip).locator("button", has_text=T("components/admin/security-manager.lift")).first.click()
+    pg.wait_for_selector(f"text={T('components/admin/security-manager.lifted', my_ip)}", timeout=15000)
     ok("banned IP: comment 403, post page 200, unban works", banned.status == 403 and page_ok == 200, f"comment {banned.status}, page {page_ok}, ip {my_ip}")
 
     # P10. bulk status in the posts list
     pg.goto(f"{BASE}/admin/posts")
     pg.locator(f"input.chk[name=pid][value='{post_id}']").check()
-    pg.click("text=批次轉為草稿")
-    pg.wait_for_selector("text=已將 1 篇文章轉為草稿", timeout=20000)
+    pg.click(f"text={T('components/admin/posts-bulk.bulkSwitchDraft')}")
+    pg.wait_for_selector(f"text={T('components/admin/posts-bulk.postsPublicPagesMarked', 1, T('components/admin/posts-bulk.switchDraft'))}", timeout=20000)
     gone = api.get(f"{BASE}/posts/{slug}").status
     pg.locator(f"input.chk[name=pid][value='{post_id}']").check()
-    pg.click("text=批次發布")
-    pg.wait_for_selector("text=已將 1 篇文章發布", timeout=20000)
+    pg.click(f"text={T('components/admin/posts-bulk.bulkPublish')}")
+    pg.wait_for_selector(f"text={T('components/admin/posts-bulk.postsPublicPagesMarked', 1, T('components/admin/content-editor.publish'))}", timeout=20000)
     back = api.get(f"{BASE}/posts/{slug}").status
     ok("bulk status (draft → 404, publish → 200)", gone == 404 and back == 200, f"{gone} → {back}")
 
@@ -293,7 +297,7 @@ with sync_playwright() as p:
     pg.goto(post_url)
     pg.wait_for_selector(".ver .ver-restore", timeout=30000)
     pg.locator(".ver .ver-restore").first.click()
-    pg.wait_for_selector("text=已還原至 v", timeout=20000)
+    pg.wait_for_selector(f"text={pre('components/admin/content-editor.restoredV')}", timeout=20000)
     h1 = anon.new_page()
     h1.goto(f"{BASE}/posts/{slug}")
     title_now = h1.locator("h1").first.inner_text()
@@ -307,27 +311,27 @@ with sync_playwright() as p:
     pg.wait_for_selector(".if-mdx [contenteditable=true]", timeout=30000)
     pg.locator(".if-mdx [contenteditable=true]").first.click()
     pg.keyboard.type("這篇文章會被移到回收桶再還原。")
-    pg.click(".top >> text=發布 →")
-    pg.wait_for_selector("text=已發布", timeout=30000)
+    pg.click(f".top >> text={T('common.admin.actions.publish')}")
+    pg.wait_for_selector(f"text={T('common.admin.status.published')}", timeout=30000)
     tid = int(re.search(r"/admin/posts/(\d+)", pg.url).group(1))
     tslug = pg.locator(".side input").first.input_value()
     s_live = api.get(f"{BASE}/posts/{tslug}").status
-    pg.get_by_role("button", name="刪除", exact=True).click()
+    pg.get_by_role("button", name=T("common.admin.actions.delete"), exact=True).click()
     pg.wait_for_url(re.compile(r"/admin/posts$"), timeout=20000)
     s_trashed = api.get(f"{BASE}/posts/{tslug}").status
     pg.goto(f"{BASE}/admin/trash")
     row = pg.locator(f"tr[data-trash='post:{tid}']")
     in_bin = row.count() == 1
-    row.locator("button", has_text="還原").click()
-    pg.wait_for_selector("text=已還原 1 項", timeout=20000)
+    row.locator("button", has_text=T("components/admin/trash-manager.restore")).click()
+    pg.wait_for_selector(f"text={T('components/admin/trash-manager.restoredItems', 1, '')}", timeout=20000)
     s_restored = api.get(f"{BASE}/posts/{tslug}").status
     pg.goto(f"{BASE}/admin/posts/{tid}")
     pg.wait_for_selector(".if-mdx [contenteditable=true]", timeout=30000)
-    pg.get_by_role("button", name="刪除", exact=True).click()
+    pg.get_by_role("button", name=T("common.admin.actions.delete"), exact=True).click()
     pg.wait_for_url(re.compile(r"/admin/posts$"), timeout=20000)
     pg.goto(f"{BASE}/admin/trash")
-    pg.locator(f"tr[data-trash='post:{tid}']").locator("button", has_text="永久刪除").click()
-    pg.wait_for_selector("text=已永久刪除 1 項", timeout=20000)
+    pg.locator(f"tr[data-trash='post:{tid}']").locator("button", has_text=T("components/admin/trash-manager.deletePermanently")).click()
+    pg.wait_for_selector(f"text={T('components/admin/trash-manager.permanentlyDeletedItems', 1)}", timeout=20000)
     gone = pg.goto(f"{BASE}/admin/posts/{tid}").status
     ok("recycle bin: trash 404 → restore 200 → purge", s_live == 200 and s_trashed == 404 and in_bin and s_restored == 200 and gone == 404, f"live {s_live} trashed {s_trashed} bin {in_bin} restored {s_restored} purged {gone}")
 
@@ -337,7 +341,7 @@ with sync_playwright() as p:
     sp_.goto(f"{BASE}/")
     sp_.keyboard.press("Control+k")
     sp_.wait_for_selector(".srch-dlg input", timeout=20000)
-    sp_.wait_for_selector(".srch-in >> text=篇", timeout=20000)
+    sp_.wait_for_selector(f".srch-in >> text={T('components/search/panel.posts2')}", timeout=20000)
 
     def search(q):
         sp_.fill(".srch-dlg input", q)
@@ -366,7 +370,7 @@ with sync_playwright() as p:
         pg.fill(".link-form input[name=group]", group)
         pg.fill(".link-form input[name=description]", f"{name} 的描述")
         pg.click(".link-form button[type=submit]")
-        pg.wait_for_selector(f"text=已新增友鏈 {name}", timeout=15000)
+        pg.wait_for_selector(f"text={T('components/admin/links-manager.linkAdded', name)}", timeout=15000)
     c1 = cron("force=1&only=links")
     links1 = api.get(f"{BASE}/links").text()
     ok_cards = len(re.findall(r'data-status="ok"', links1))
@@ -379,15 +383,15 @@ with sync_playwright() as p:
         cron("force=1&only=links")
     links3 = api.get(f"{BASE}/links").text()
     pg.goto(f"{BASE}/admin/notifications")
-    ntf = pg.locator("text=友鏈「時好時壞」失聯").count()
+    ntf = pg.locator(f"text={T('server/links.linkDown', '時好時壞')}").count()
     log = mock("/__log")
     got_fallback = ["GET", "/site/head405"] in log["links"]
     ok("3 failures → 失聯 (dimmed on /links) + in-site notification", 'class="link-card down"' in links3 and ntf >= 1 and got_fallback, f"notif {ntf}, GET fallback {got_fallback}")
     mock("/__state", {"toggle": "ok"})
     cron("force=1&only=links")
     pg.goto(f"{BASE}/admin/links")
-    pg.locator("tr", has_text="好站 OK").locator("button", has_text="刪除").click()
-    pg.wait_for_selector("text=已移至回收桶", timeout=15000)
+    pg.locator("tr", has_text="好站 OK").locator("button", has_text=T("components/admin/links-manager.delete")).click()
+    pg.wait_for_selector(f"text={T('components/admin/links-manager.movedTrash')}", timeout=15000)
     gone_link = "好站 OK" not in api.get(f"{BASE}/links").text()
     ok("link recovers (down → ok) and delete → 回收桶 → /links updated", 'class="link-card down"' not in api.get(f"{BASE}/links").text() and gone_link)
 
@@ -399,7 +403,7 @@ with sync_playwright() as p:
     pg.fill("input[name=tags]", "Next.js, Cloudflare")
     pg.fill("textarea[name=description]", "所有讀者頁面皆為靜態輸出。\n\n原始碼 https://github.com/transfermer/inkframe")
     pg.fill("input[name=repo]", "transfermer/inkframe")
-    pg.click("text=發布 →")
+    pg.click(f"text={T('components/admin/work-editor.publish2')}")
     pg.wait_for_url(re.compile(r"/admin/works/\d+$"), timeout=30000)
     w1 = api.get(f"{BASE}/works/inkframe-cms").text()
     wl = api.get(f"{BASE}/works").text()
@@ -424,8 +428,8 @@ with sync_playwright() as p:
         pg.set_input_files("label.btn input[type=file]", PHOTO)
         pg.wait_for_selector(".album-it", timeout=60000)
         pg.locator(".album-it input").first.fill("傍晚的信義區")
-        pg.click("text=儲存相片")
-        pg.wait_for_selector("text=已儲存 1 張相片", timeout=20000)
+        pg.click(f"text={T('components/admin/albums-manager.savePhotos')}")
+        pg.wait_for_selector(f"text={T('components/admin/albums-manager.savedPhotos', 1)}", timeout=20000)
         ph = anon.new_page()
         ph.goto(f"{BASE}/photos/taipei-walk")
         img = ph.locator(".wall-it img").first
@@ -434,7 +438,7 @@ with sync_playwright() as p:
         ph.wait_for_selector(".lb-exif", timeout=10000)
         ex = ph.locator(".lb-exif").inner_text()
         ok("photo wall: responsive img + lightbox Exif (camera/lens/focal/aperture/shutter/ISO/date), GPS stripped",
-           "640w" in srcset and "X-T5" in ex and "f/2.8" in ex and "1/250s" in ex and "ISO" in ex and "35 mm" in ex and "XF35mm" in ex and "拍攝時間" in ex and "位置" not in ex, ex.replace("\n", " | ")[:200])
+           "640w" in srcset and "X-T5" in ex and "f/2.8" in ex and "1/250s" in ex and "ISO" in ex and "35 mm" in ex and "XF35mm" in ex and T("components/photos/wall.taken").lower() in ex.lower() and T("components/photos/wall.location").lower() not in ex.lower(), ex.replace("\n", " | ")[:200])
         ph.close()
 
     # ═════════════ Phase 3b ═════════════
@@ -481,7 +485,7 @@ with sync_playwright() as p:
     sp.wait_for_timeout(3600)
     sp.click("[data-testid=subscribe] button[type=submit]")
     sp.wait_for_selector("[data-testid=subscribe] .ok", timeout=60000)
-    cm = wait_mail(A, lambda m: "確認" in m.get("subject", ""))
+    cm = wait_mail(A, lambda m: pre("server/mail.pleaseConfirmSubscription") in m.get("subject", ""))
     hdrs = (cm or {}).get("headers", {})
     ok("subscribe form (PoW) → confirmation mail via Resend mock with List-Unsubscribe headers",
        cm is not None and token_of(cm) and hdrs.get("List-Unsubscribe", "").startswith("<") and hdrs.get("List-Unsubscribe-Post") == "List-Unsubscribe=One-Click",
@@ -499,8 +503,8 @@ with sync_playwright() as p:
         if not m:
             continue
         sp.goto(f"{BASE}/subscribe/confirm?t={token_of(m)}")
-        sp.click("button:has-text('確認訂閱')")
-        sp.wait_for_selector("text=訂閱完成", timeout=20000)
+        sp.click(f"button:has-text('{T('app/(site)/subscribe/[v]/page.confirmSubscription')}')")
+        sp.wait_for_selector(f"text={T('components/subscribe/form.subscribedYoullGetEmail')}", timeout=20000)
         confirmed += 1
     pg.goto(f"{BASE}/admin/subscribers?status=confirmed")
     rows_c = pg.locator("tr[data-status=confirmed]").evaluate_all("els => els.map(e => e.dataset.sub)")
@@ -511,7 +515,7 @@ with sync_playwright() as p:
     pg.goto(f"{BASE}/admin/subscribers")
     pg.fill(".sub-settings input[name=dailyCap]", "4")
     pg.click(".sub-settings button[type=submit]")
-    pg.wait_for_selector("text=已儲存訂閱設定", timeout=15000)
+    pg.wait_for_selector(f"text={T('components/admin/subscribers-manager.subscriptionSettingsSaved')}", timeout=15000)
 
     # S4. publish a new post → campaign queued
     PT = f"訂閱通知測試 {TS}"
@@ -520,8 +524,8 @@ with sync_playwright() as p:
     pg.wait_for_selector(".if-mdx [contenteditable=true]", timeout=30000)
     pg.locator(".if-mdx [contenteditable=true]").first.click()
     pg.keyboard.type("這篇文章發布後會寄信給訂閱者。")
-    pg.click(".top >> text=發布 →")
-    pg.wait_for_selector("text=已發布", timeout=30000)
+    pg.click(f".top >> text={T('common.admin.actions.publish')}")
+    pg.wait_for_selector(f"text={T('common.admin.status.published')}", timeout=30000)
     mpid = int(re.search(r"/admin/posts/(\d+)", pg.url).group(1))
     pg.goto(f"{BASE}/admin/subscribers")
     camp = pg.locator(f"[data-camp='{mpid}']").get_attribute("data-camp-status") if pg.locator(f"[data-camp='{mpid}']").count() else None
@@ -584,8 +588,8 @@ with sync_playwright() as p:
     pg.click("button[data-pal=cta]")
     pg.click("button[data-pal=posts]")
     pg.keyboard.press("Escape")
-    pg.get_by_role("button", name="儲存", exact=True).click()
-    pg.wait_for_selector("text=已儲存 v", timeout=30000)
+    pg.get_by_role("button", name=T("common.admin.actions.save"), exact=True).click()
+    pg.wait_for_selector(f"text={pre('components/admin/page-builder.savedV')}", timeout=30000)
     order = lambda: pg.locator(".pb-list > .pb-blk").evaluate_all("els => els.map(e => e.dataset.blk)")
     before = order()
     src = pg.locator(".pb-blk[data-blk=posts] .pb-handle").bounding_box()
@@ -600,9 +604,9 @@ with sync_playwright() as p:
     after = order()
     ok("page builder: real mouse drag reorders blocks (dnd-kit)", before == ["hero", "richtext", "cta", "posts"] and after == ["posts", "hero", "richtext", "cta"], f"{before} → {after}")
     pg.wait_for_timeout(300)
-    pg.get_by_role("button", name="發布 →", exact=True).click()
+    pg.get_by_role("button", name=T("common.admin.actions.publish"), exact=True).click()
     try:
-        pg.wait_for_selector(".pb-list [role=status]:has-text('已發布 v')", timeout=30000)
+        pg.wait_for_selector(f".pb-list [role=status]:has-text('{pre('components/admin/page-builder.publishedVPageRegenerated')}')", timeout=30000)
     except Exception:
         st = pg.locator(".pb-list [role=status]").all_inner_texts()
         pg.screenshot(path=f"{SHOTS}/debug-builder-publish.png")
@@ -614,7 +618,7 @@ with sync_playwright() as p:
     rows_n = fr.locator("[data-block=posts] .row").count()
     ok("published block page renders blocks in order (posts rows from the static render)", f_order == ["posts", "hero", "richtext", "cta"] and rows_n >= 1, f"{f_order} rows {rows_n}")
     pg.locator(".pb-revs .ver-restore").first.click()
-    pg.wait_for_selector("text=已還原至 v", timeout=20000)
+    pg.wait_for_selector(f"text={pre('components/admin/content-editor.restoredV')}", timeout=20000)
     fr.goto(f"{BASE}/blocks-{TS}")
     f_order2 = fr.locator("main[data-page-type=blocks] [data-block]").evaluate_all("els => els.filter(e => !e.parentElement.closest('[data-block]')).map(e => e.dataset.block)")
     fr.close()
@@ -648,8 +652,8 @@ with sync_playwright() as p:
         s3.close()
 
     pg.goto(f"{BASE}/admin/links")
-    pg.locator("tr", has_text="只收 GET").locator("button", has_text="刪除").click()
-    pg.wait_for_selector("text=已移至回收桶", timeout=15000)
+    pg.locator("tr", has_text="只收 GET").locator("button", has_text=T("components/admin/links-manager.delete")).click()
+    pg.wait_for_selector(f"text={T('components/admin/links-manager.movedTrash')}", timeout=15000)
     shot("audit", f"{BASE}/admin/audit")
     shot("trash", f"{BASE}/admin/trash")
     shot("admin-links", f"{BASE}/admin/links")
@@ -660,7 +664,7 @@ with sync_playwright() as p:
     def open_search(p_):
         p_.keyboard.press("Control+k")
         p_.wait_for_selector(".srch-dlg input", timeout=10000)
-        p_.wait_for_selector(".srch-in >> text=篇", timeout=20000)
+        p_.wait_for_selector(f".srch-in >> text={T('components/search/panel.posts2')}", timeout=20000)
         p_.fill(".srch-dlg input", "Workers 免費")
         p_.wait_for_timeout(500)
 

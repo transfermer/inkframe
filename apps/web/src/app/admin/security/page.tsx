@@ -1,7 +1,8 @@
+import tx from "@locale/app/admin/security/page";
 import { desc, sql } from "drizzle-orm";
 import { SecurityManager } from "@/components/admin/security-manager";
 import { Top } from "@/components/admin/top";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
@@ -11,7 +12,7 @@ import { getSettings } from "@/server/settings";
 
 export default async function SecurityPage() {
   const user = await requireUserPage();
-  if (!can(user.role, "security.manage")) return <div className="adm-body"><div className="err">權限不足（僅管理員）。</div></div>;
+  if (!can(user.role, "security.manage")) return <div className="adm-body"><div className="err">{tx.permissionDeniedAdminsOnly}</div></div>;
   const db = await getDb();
   const [banRows, rules, events, trust, settings, ctx, stats] = await Promise.all([
     db.select().from(bans).orderBy(desc(bans.createdAt)).limit(300).all(),
@@ -25,12 +26,12 @@ export default async function SecurityPage() {
   return (
     <>
       <Top crumb={`${t.admin.groups.system} / ${t.admin.nav.security}`}>
-        <span className="mono muted">目前 IP <b data-testid="my-ip" style={{ color: "var(--ink)" }}>{ctx.ip}</b>{ctx.country ? ` · ${ctx.country}` : ""}</span>
+        <span className="mono muted">{tx.currentIp} <b data-testid="my-ip" style={{ color: "var(--ink)" }}>{ctx.ip}</b>{ctx.country ? ` · ${ctx.country}` : ""}</span>
       </Top>
       <div className="adm-body">
         <h1>{t.admin.nav.security}</h1>
         <p className="help" style={{ marginTop: -8, marginBottom: 20 }}>
-          封鎖與規則只作用於動態路徑（留言送出、按讚、驗證、登入、後台操作）；靜態文章頁不受影響、也不增加任何查詢。管理員本身不會被封鎖。
+          {tx.bansRulesOnlyApply}
         </p>
         <SecurityManager
           myIp={ctx.ip}

@@ -1,3 +1,4 @@
+import tx from "@locale/app/api/comment/like/route";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { randomToken, sha256Hex } from "@/server/auth/crypto";
@@ -15,20 +16,20 @@ const VOTER_COOKIE = "if_v";
 /** POST /api/comment/like { id } — one like per (cookie) AND per (hashed IP). */
 export async function POST(req: Request) {
   const g = await guard("/api/comment/like");
-  if (!g.ok) return json({ error: "已封鎖" }, 403);
+  if (!g.ok) return json({ error: tx.blocked }, 403);
   if (!sameOrigin(req)) return json({ error: "Forbidden" }, 403);
   const sec = g.settings.security;
   const rl = await rateLimit(`like:${g.ctx.ip}`, sec.likeLimit, sec.rateWindowSec);
   if (!rl.ok) {
     logEvent("rate", g.ctx, "like");
-    return json({ error: "操作太頻繁" }, 429);
+    return json({ error: tx.tooManyRequests }, 429);
   }
   const b = await readJson<{ id?: number }>(req, 200);
   const id = Number(b?.id);
-  if (!Number.isInteger(id) || id <= 0) return json({ error: "資料格式錯誤" }, 400);
+  if (!Number.isInteger(id) || id <= 0) return json({ error: tx.invalidData }, 400);
   const db = await getDb();
   const c = await db.select({ id: comments.id, postId: comments.postId, likes: comments.likes, status: comments.status }).from(comments).where(eq(comments.id, id)).get();
-  if (!c || c.status !== "approved") return json({ error: "找不到留言" }, 404);
+  if (!c || c.status !== "approved") return json({ error: tx.commentNotFound }, 404);
 
   const jar = await cookies();
   let token = jar.get(VOTER_COOKIE)?.value;

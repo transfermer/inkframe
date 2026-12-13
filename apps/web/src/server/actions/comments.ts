@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/comments";
 import { and, eq } from "drizzle-orm";
 import { requirePermission } from "../auth/session";
 import { moderate, purgeComments, type ModerationAction } from "../comments";
@@ -11,10 +12,10 @@ import { act, UserError } from "./_util";
 export async function moderateComments(ids: number[], action: ModerationAction) {
   return act(async () => {
     const me = await requirePermission("comments.moderate");
-    if (!["approve", "spam", "delete", "pending"].includes(action)) throw new UserError("未知操作");
+    if (!["approve", "spam", "delete", "pending"].includes(action)) throw new UserError(tx.unknownAction);
     const clean = ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
     const r = await moderate(clean, action, me.id);
-    await audit({ action: `comment.${action}`, entityType: "comment", entityId: clean.slice(0, 20).join(","), label: `${clean.length} 則留言`, summary: `${r.changed} 則已處理${action === "delete" ? "（無回覆者移至回收桶）" : ""}` });
+    await audit({ action: `comment.${action}`, entityType: "comment", entityId: clean.slice(0, 20).join(","), label: tx.comments(clean.length), summary: tx.processed(r.changed, action === "delete" ? tx.thoseWithoutRepliesMoved : "") });
     return r;
   });
 }
@@ -25,9 +26,9 @@ export async function trustCommentAuthor(commentId: number) {
     const me = await requirePermission("comments.moderate");
     const db = await getDb();
     const c = await db.select().from(comments).where(eq(comments.id, commentId)).get();
-    if (!c) throw new UserError("找不到留言");
+    if (!c) throw new UserError(tx.commentNotFound);
     const identity = c.userId ? `u:${c.userId}` : c.emailHash ? `e:${c.emailHash}` : null;
-    if (!identity) throw new UserError("此留言沒有可識別的作者");
+    if (!identity) throw new UserError(tx.commentHasNoIdentifiable);
     await db.insert(commentTrust).values({ identity, label: c.authorName, createdBy: me.id, createdAt: Date.now() }).onConflictDoNothing();
     const pendingIds = (
       await db
@@ -37,7 +38,7 @@ export async function trustCommentAuthor(commentId: number) {
         .all()
     ).map((p) => p.id);
     if (pendingIds.length) await moderate(pendingIds, "approve", me.id);
-    await audit({ action: "comment.trust", entityType: "comment", entityId: identity, label: c.authorName, summary: `核准待審 ${pendingIds.length} 則` });
+    await audit({ action: "comment.trust", entityType: "comment", entityId: identity, label: c.authorName, summary: tx.approvedPending(pendingIds.length) });
     return { identity, approved: pendingIds.length };
   });
 }

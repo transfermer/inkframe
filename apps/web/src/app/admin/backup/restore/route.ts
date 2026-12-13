@@ -1,3 +1,4 @@
+import tx from "@locale/app/admin/backup/restore/route";
 import { NextResponse } from "next/server";
 import { AuthError, requirePermission } from "@/server/auth/session";
 import { audit } from "@/server/audit";
@@ -30,38 +31,38 @@ export async function POST(req: Request) {
   try {
     await requirePermission("backup.manage");
   } catch (e) {
-    if (e instanceof AuthError) return j({ error: "權限不足" }, 403);
+    if (e instanceof AuthError) return j({ error: tx.permissionDenied }, 403);
     throw e;
   }
   const body = await readJson<Body>(req, 4_000_000);
-  if (!body || typeof body !== "object") return j({ error: "格式不正確或內容過大" }, 400);
+  if (!body || typeof body !== "object") return j({ error: tx.invalidFormatContentToo }, 400);
   try {
     if (body.op === "check" || body.op === "apply") {
-      if (!isBackupTable(body.t)) return j({ error: `不支援的資料表 ${String(body.t).slice(0, 40)}` }, 400);
+      if (!isBackupTable(body.t)) return j({ error: tx.unsupportedTable(String(body.t).slice(0, 40)) }, 400);
       const rows = Array.isArray(body.rows) ? body.rows.slice(0, 1000) : [];
       if (body.op === "check") return j({ t: body.t, rows: rows.length, existing: await existingCount(body.t, rows), empty: await tableIsEmpty(body.t) });
       if (body.mode === "empty" && body.first && !ALWAYS_MERGE.has(body.t) && !(await tableIsEmpty(body.t))) {
-        return j({ error: `「${body.t}」不是空的，無法用「還原到空白站」模式；請改用合併模式。` }, 409);
+        return j({ error: tx.notEmptySoRestore(body.t) }, 409);
       }
       return j({ t: body.t, ...(await applyRows(body.t, rows)) });
     }
     if (body.op === "begin") {
-      if (body.meta && body.meta.format && body.meta.format !== BACKUP_FORMAT) return j({ error: "不是 INKFRAME 備份檔" }, 400);
-      await audit({ action: "backup.restore_begin", entityType: "backup", label: String(body.file ?? "").slice(0, 120) || "備份檔", summary: `${body.mode === "empty" ? "空白站" : "合併"} · ${Number(body.rows) || 0} 列 · ${(body.tables ?? []).length} 個資料表${body.meta?.createdAt ? ` · 備份於 ${String(body.meta.createdAt).slice(0, 19)}` : ""}` });
+      if (body.meta && body.meta.format && body.meta.format !== BACKUP_FORMAT) return j({ error: tx.notInkframeBackupFile }, 400);
+      await audit({ action: "backup.restore_begin", entityType: "backup", label: String(body.file ?? "").slice(0, 120) || tx.backupFile, summary: tx.rowsTables(body.mode === "empty" ? tx.emptySite : tx.merge, Number(body.rows) || 0, (body.tables ?? []).length, body.meta?.createdAt ? tx.backedUp(String(body.meta.createdAt).slice(0, 19)) : "") });
       return j({ ok: true });
     }
     if (body.op === "end") {
       invalidateSecurity();
       revalidateContent([...FEED_PATHS, "/links/index", "/works/index", "/photos/index", "/subscribe/index"]);
       purgeSearchIndex();
-      const diff = Object.fromEntries(Object.entries(body.tables ?? {}).slice(0, 40).map(([k, v]) => [k, [`略過 ${Number(v?.skipped) || 0}`, `新增 ${Number(v?.inserted) || 0}`]]));
-      await audit({ action: "backup.restore", entityType: "backup", label: "還原完成", summary: `${body.mode === "empty" ? "空白站" : "合併"} · 新增 ${Number(body.inserted) || 0} 列 · 略過 ${Number(body.skipped) || 0} 列`, diff });
+      const diff = Object.fromEntries(Object.entries(body.tables ?? {}).slice(0, 40).map(([k, v]) => [k, [tx.skip(Number(v?.skipped) || 0), tx.add(Number(v?.inserted) || 0)]]));
+      await audit({ action: "backup.restore", entityType: "backup", label: tx.restoreComplete, summary: tx.addedRowsSkippedRows(body.mode === "empty" ? tx.emptySite : tx.merge, Number(body.inserted) || 0, Number(body.skipped) || 0), diff });
       return j({ ok: true });
     }
     return j({ error: "unknown op" }, 400);
   } catch (e) {
     if (e instanceof RestoreError) return j({ error: e.message }, 400);
     logError("backup/restore", e);
-    return j({ error: `還原失敗：${e instanceof Error ? e.message.slice(0, 200) : "未知錯誤"}` }, 500);
+    return j({ error: tx.restoreFailed(e instanceof Error ? e.message.slice(0, 200) : tx.unknownError) }, 500);
   }
 }

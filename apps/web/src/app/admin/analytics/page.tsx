@@ -1,8 +1,10 @@
+import { LANG_TAG } from "@/i18n/locale";
+import tx from "@locale/app/admin/analytics/page";
 import { inArray } from "drizzle-orm";
 import { AnalyticsChart } from "@/components/admin/analytics-chart";
 import { AnalyticsSettingsForm } from "@/components/admin/analytics-settings";
 import { Top } from "@/components/admin/top";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { nowMs } from "@/lib/format";
 import { can } from "@/lib/rbac";
 import { addDays, analyticsReport, dayKey, daysBetween, totalsFor } from "@/server/analytics";
@@ -13,19 +15,19 @@ import { getSettings } from "@/server/settings";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PRESETS = [7, 30, 90, 365];
-const DEVICE: Record<string, string> = { desktop: "桌機", mobile: "手機", tablet: "平板" };
+const DEVICE: Record<string, string> = { desktop: tx.desktop, mobile: tx.mobile, tablet: tx.tablet };
 
 function regionName(code: string) {
-  if (code === "XX") return "未知";
+  if (code === "XX") return tx.unknown;
   try {
-    return new Intl.DisplayNames(["zh-Hant"], { type: "region" }).of(code) ?? code;
+    return new Intl.DisplayNames([LANG_TAG], { type: "region" }).of(code) ?? code;
   } catch {
     return code;
   }
 }
 
 function delta(cur: number, prev: number) {
-  if (!prev) return cur ? "新" : "±0%";
+  if (!prev) return cur ? tx.new : "±0%";
   const p = Math.round(((cur - prev) / prev) * 100);
   return `${p >= 0 ? "+" : ""}${p}%`;
 }
@@ -34,7 +36,7 @@ function BarTable({ rows, head, testid }: { rows: { label: React.ReactNode; view
   const max = Math.max(1, ...rows.map((r) => r.views));
   return (
     <table className="tbl an-tbl" data-testid={testid}>
-      <thead><tr><th>{head}</th><th style={{ textAlign: "right" }}>瀏覽</th><th style={{ textAlign: "right" }}>不重複</th></tr></thead>
+      <thead><tr><th>{head}</th><th style={{ textAlign: "right" }}>{tx.views}</th><th style={{ textAlign: "right" }}>{tx.unique}</th></tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.key} data-key={r.key}>
@@ -43,7 +45,7 @@ function BarTable({ rows, head, testid }: { rows: { label: React.ReactNode; view
             <td className="n">{r.uniques}</td>
           </tr>
         ))}
-        {!rows.length ? <tr><td colSpan={3} className="muted">這段期間沒有資料</td></tr> : null}
+        {!rows.length ? <tr><td colSpan={3} className="muted">{tx.noDataPeriod}</td></tr> : null}
       </tbody>
     </table>
   );
@@ -51,7 +53,7 @@ function BarTable({ rows, head, testid }: { rows: { label: React.ReactNode; view
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string }> }) {
   const user = await requireUserPage();
-  if (!can(user.role, "analytics.view")) return <div className="adm-body"><div className="err">權限不足：統計僅限管理員與編輯。</div></div>;
+  if (!can(user.role, "analytics.view")) return <div className="adm-body"><div className="err">{tx.permissionDeniedAnalyticsLimited}</div></div>;
   const sp = await searchParams;
   const settings = await getSettings();
   const tz = settings.site.timezone;
@@ -75,67 +77,66 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const titleOf = new Map(titles.map((x) => [`/posts/${x.slug}`, x.title]));
   const pathLabel = (p: string) => (
     <>
-      <a href={p} target="_blank" rel="noreferrer" style={{ fontWeight: 700 }}>{titleOf.get(p) ?? (p === "/" ? "首頁" : p)}</a>
+      <a href={p} target="_blank" rel="noreferrer" style={{ fontWeight: 700 }}>{titleOf.get(p) ?? (p === "/" ? tx.home : p)}</a>
       {titleOf.has(p) || p === "/" ? <span className="mono muted" style={{ marginLeft: 6 }}>{p}</span> : null}
     </>
   );
   return (
     <>
       <Top crumb={`${t.admin.groups.system} / ${t.admin.nav.analytics}`}>
-        <span className="mono muted">{from} ～ {to} · {tz}</span>
+        <span className="mono muted">{from} {tx.text(to)} {tz}</span>
       </Top>
       <div className="adm-body">
         <h1>{t.admin.nav.analytics}</h1>
-        {!settings.analytics.enabled ? <div className="warn" role="status" style={{ marginBottom: 16 }}>統計已關閉：前台不送出瀏覽紀錄。可在下方設定開啟。</div> : null}
+        {!settings.analytics.enabled ? <div className="warn" role="status" style={{ marginBottom: 16 }}>{tx.analyticsOffSiteSends}</div> : null}
         <div className="an-range">
           <div className="seg" data-testid="an-presets">
-            {PRESETS.map((n) => <a key={n} href={`/admin/analytics?range=${n}`} className={preset === n ? "on" : undefined}>{n === 365 ? "一年" : `${n} 天`}</a>)}
+            {PRESETS.map((n) => <a key={n} href={`/admin/analytics?range=${n}`} className={preset === n ? "on" : undefined}>{n === 365 ? tx.n1Year : tx.days(n)}</a>)}
           </div>
           <form method="get" action="/admin/analytics">
-            <input type="date" name="from" defaultValue={from} max={today} aria-label="開始日期" />
-            <span className="mono">～</span>
-            <input type="date" name="to" defaultValue={to} max={today} aria-label="結束日期" />
-            <button className="btn sm" type="submit">套用</button>
+            <input type="date" name="from" defaultValue={from} max={today} aria-label={tx.startDate} />
+            <span className="mono">{tx.text2}</span>
+            <input type="date" name="to" defaultValue={to} max={today} aria-label={tx.endDate} />
+            <button className="btn sm" type="submit">{tx.apply}</button>
           </form>
         </div>
         <div className="stats">
-          <div className="stat" data-testid="an-views"><div className="v">{rep.views}</div><div className="k">瀏覽<span className="an-delta">{delta(rep.views, before.views)}</span></div></div>
-          <div className="stat" data-testid="an-uniques"><div className="v">{rep.uniques}</div><div className="k">不重複訪客（每日加總）<span className="an-delta">{delta(rep.uniques, before.uniques)}</span></div></div>
-          <div className="stat"><div className="v">{rep.uniques ? (rep.views / rep.uniques).toFixed(1) : "0"}</div><div className="k">每位訪客頁數</div></div>
-          <div className="stat"><div className="v">{rep.views ? Math.round((rep.direct / rep.views) * 100) : 0}%</div><div className="k">直接造訪</div></div>
+          <div className="stat" data-testid="an-views"><div className="v">{rep.views}</div><div className="k">{tx.views}<span className="an-delta">{delta(rep.views, before.views)}</span></div></div>
+          <div className="stat" data-testid="an-uniques"><div className="v">{rep.uniques}</div><div className="k">{tx.uniqueVisitorsDailySum}<span className="an-delta">{delta(rep.uniques, before.uniques)}</span></div></div>
+          <div className="stat"><div className="v">{rep.uniques ? (rep.views / rep.uniques).toFixed(1) : "0"}</div><div className="k">{tx.pagesPerVisitor}</div></div>
+          <div className="stat"><div className="v">{rep.views ? Math.round((rep.direct / rep.views) * 100) : 0}%</div><div className="k">{tx.direct}</div></div>
         </div>
         <AnalyticsChart days={rep.days} />
         <div className="an-grid">
           <section>
-            <h2>熱門頁面</h2>
-            <BarTable testid="an-paths" head="頁面" rows={rep.paths.map((p) => ({ key: p.path, label: pathLabel(p.path), views: p.views, uniques: p.uniques }))} />
+            <h2>{tx.topPages}</h2>
+            <BarTable testid="an-paths" head={tx.page} rows={rep.paths.map((p) => ({ key: p.path, label: pathLabel(p.path), views: p.views, uniques: p.uniques }))} />
           </section>
           <section>
-            <h2>來源網站</h2>
-            <BarTable testid="an-refs" head="來源" rows={[...rep.referrers.map((r) => ({ key: r.key, label: r.key, views: r.views, uniques: r.uniques })), ...(rep.direct ? [{ key: "(direct)", label: <span className="muted">直接造訪 / 未提供</span>, views: rep.direct, uniques: 0 }] : [])]} />
+            <h2>{tx.referrers}</h2>
+            <BarTable testid="an-refs" head={tx.source} rows={[...rep.referrers.map((r) => ({ key: r.key, label: r.key, views: r.views, uniques: r.uniques })), ...(rep.direct ? [{ key: "(direct)", label: <span className="muted">{tx.directNotProvided}</span>, views: rep.direct, uniques: 0 }] : [])]} />
           </section>
           <section>
-            <h2>國家 / 地區</h2>
-            <BarTable testid="an-countries" head="國家" rows={rep.countries.slice(0, 20).map((c) => ({ key: c.key, label: <>{regionName(c.key)} <span className="mono muted">{c.key}</span></>, views: c.views, uniques: c.uniques }))} />
+            <h2>{tx.countriesRegions}</h2>
+            <BarTable testid="an-countries" head={tx.country} rows={rep.countries.slice(0, 20).map((c) => ({ key: c.key, label: <>{regionName(c.key)} <span className="mono muted">{c.key}</span></>, views: c.views, uniques: c.uniques }))} />
           </section>
           <section>
-            <h2>裝置與瀏覽器</h2>
-            <BarTable testid="an-devices" head="裝置" rows={rep.devices.map((d) => ({ key: d.key, label: DEVICE[d.key] ?? d.key, views: d.views, uniques: d.uniques }))} />
+            <h2>{tx.devicesBrowsers}</h2>
+            <BarTable testid="an-devices" head={tx.device} rows={rep.devices.map((d) => ({ key: d.key, label: DEVICE[d.key] ?? d.key, views: d.views, uniques: d.uniques }))} />
             <div style={{ height: 16 }} />
-            <BarTable testid="an-browsers" head="瀏覽器" rows={rep.browsers.map((d) => ({ key: d.key, label: d.key, views: d.views, uniques: d.uniques }))} />
+            <BarTable testid="an-browsers" head={tx.browser} rows={rep.browsers.map((d) => ({ key: d.key, label: d.key, views: d.views, uniques: d.uniques }))} />
           </section>
         </div>
         <div className="an-grid">
           <section>
-            <h2>統計設定</h2>
-            {can(user.role, "settings.manage") ? <AnalyticsSettingsForm initial={settings.analytics} /> : <p className="muted">只有具「設定」權限的管理員可以修改。</p>}
+            <h2>{tx.analyticsSettings}</h2>
+            {can(user.role, "settings.manage") ? <AnalyticsSettingsForm initial={settings.analytics} /> : <p className="muted">{tx.onlyAdminsSettingsPermission}</p>}
           </section>
           <section>
-            <h2>運作方式</h2>
+            <h2>{tx.howWorks}</h2>
             <div className="box" style={{ padding: 16 }}>
               <p className="help" style={{ margin: 0 }}>
-                前台頁面維持靜態快取；瀏覽器在載入後以 sendBeacon 送出一筆（路徑 + 來源網址）。伺服器過濾機器人、限制頻率，只寫入每日計數器，不設 Cookie、不存 IP。
-                不重複訪客以「每日更換的加鹽雜湊」計算，跨日的數字是每日不重複訪客的加總。日期以網站時區（{tz}）計算。
+                {tx.readerPagesStayStatically(tz)}
               </p>
             </div>
           </section>

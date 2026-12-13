@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/subscribers";
 import { eq, inArray } from "drizzle-orm";
 import { maskEmail } from "@/lib/format";
 import { requirePermission } from "../auth/session";
@@ -14,13 +15,13 @@ export async function deleteSubscribers(ids: number[]) {
   return act(async () => {
     const user = await requirePermission("subscribers.manage");
     const list = [...new Set(ids.map(Number).filter(Number.isInteger))].slice(0, 200);
-    if (!list.length) throw new UserError("沒有選取訂閱者");
+    if (!list.length) throw new UserError(tx.noSubscribersSelected);
     let n = 0;
     for (const id of list) {
       const s = await trashSubscriber(id, user);
       if (!s) continue;
       n++;
-      await audit({ action: "subscriber.trash", entityType: "subscriber", entityId: id, label: maskEmail(s.email), summary: `原狀態 ${s.status}` });
+      await audit({ action: "subscriber.trash", entityType: "subscriber", entityId: id, label: maskEmail(s.email), summary: tx.previousStatus(s.status) });
     }
     return { deleted: n };
   });
@@ -32,10 +33,10 @@ export async function cancelCampaign(id: number) {
     await requirePermission("subscribers.manage");
     const db = await getDb();
     const c = await db.select().from(mailCampaigns).where(eq(mailCampaigns.id, id)).get();
-    if (!c) throw new UserError("找不到寄送任務");
-    if (c.status !== "active") throw new UserError("此任務已結束");
-    await db.update(mailCampaigns).set({ status: "cancelled", finishedAt: Date.now(), lastError: "手動停止" }).where(inArray(mailCampaigns.id, [id]));
-    await audit({ action: "subscriber.campaign_cancel", entityType: "subscriber", entityId: `campaign:${id}`, label: `寄送任務 #${id}`, summary: `已寄 ${c.sent} 封後停止` });
+    if (!c) throw new UserError(tx.sendJobNotFound);
+    if (c.status !== "active") throw new UserError(tx.jobHasAlreadyFinished);
+    await db.update(mailCampaigns).set({ status: "cancelled", finishedAt: Date.now(), lastError: tx.stoppedManually }).where(inArray(mailCampaigns.id, [id]));
+    await audit({ action: "subscriber.campaign_cancel", entityType: "subscriber", entityId: `campaign:${id}`, label: tx.sendJob(id), summary: tx.stoppedAfterEmailsSent(c.sent) });
     return null;
   });
 }

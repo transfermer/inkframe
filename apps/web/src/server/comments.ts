@@ -1,3 +1,4 @@
+import tx from "@locale/server/comments";
 import "server-only";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -125,8 +126,8 @@ export async function submitComment(input: SubmitInput, ctx: ClientCtx, settings
   const db = await getDb();
   const sec = settings.security;
   const body = (input.body ?? "").replace(/\r\n?/g, "\n").trim();
-  if ([...body].length < 2) return { ok: false, status: 400, error: "留言內容太短" };
-  if ([...body].length > 5000) return { ok: false, status: 400, error: "留言內容過長（上限 5000 字）" };
+  if ([...body].length < 2) return { ok: false, status: 400, error: tx.commentTooShort };
+  if ([...body].length > 5000) return { ok: false, status: 400, error: tx.commentTooLongMax };
 
   let name: string;
   let hash: string | null = null;
@@ -135,20 +136,20 @@ export async function submitComment(input: SubmitInput, ctx: ClientCtx, settings
   } else {
     name = (input.name ?? "").trim().replace(/\s+/g, " ");
     const email = (input.email ?? "").trim();
-    if ([...name].length < 1 || [...name].length > 40) return { ok: false, status: 400, error: "請填寫暱稱（40 字以內）" };
-    if (!EMAIL_RE.test(email) || email.length > 254) return { ok: false, status: 400, error: "電子郵件格式不正確" };
+    if ([...name].length < 1 || [...name].length > 40) return { ok: false, status: 400, error: tx.pleaseEnterNameUp };
+    if (!EMAIL_RE.test(email) || email.length > 254) return { ok: false, status: 400, error: tx.invalidEmailAddress };
     hash = await emailHash(email);
   }
 
   const post = await db.select({ id: posts.id, slug: posts.slug, title: posts.title, status: posts.status, visibility: posts.visibility, commentsEnabled: posts.commentsEnabled }).from(posts).where(eq(posts.id, input.postId)).get();
-  if (!post || post.status !== "published" || post.visibility === "private") return { ok: false, status: 404, error: "找不到文章" };
-  if (!settings.comments.enabled || !post.commentsEnabled) return { ok: false, status: 403, error: "此文章已關閉留言" };
+  if (!post || post.status !== "published" || post.visibility === "private") return { ok: false, status: 404, error: tx.postNotFound };
+  if (!settings.comments.enabled || !post.commentsEnabled) return { ok: false, status: 403, error: tx.commentsClosedPost };
 
   let parent: Pick<Comment, "id" | "parentId" | "depth" | "userId" | "status"> | undefined;
   let depth = 0;
   if (input.parentId) {
     parent = await db.select({ id: comments.id, parentId: comments.parentId, depth: comments.depth, userId: comments.userId, status: comments.status }).from(comments).where(and(eq(comments.id, input.parentId), eq(comments.postId, post.id))).get();
-    if (!parent || parent.status !== "approved") return { ok: false, status: 400, error: "回覆的留言不存在" };
+    if (!parent || parent.status !== "approved") return { ok: false, status: 400, error: tx.commentRepliedDoesntExist };
     depth = Math.min(2, parent.depth + 1);
   }
   // three levels max: replying to a level-3 comment attaches to its parent (same thread)
@@ -157,7 +158,7 @@ export async function submitComment(input: SubmitInput, ctx: ClientCtx, settings
   const links = countLinks(body);
   if (links > sec.maxLinks) {
     logEvent("links", ctx, `${links} links`);
-    return { ok: false, status: 400, error: `連結過多（最多 ${sec.maxLinks} 個）` };
+    return { ok: false, status: 400, error: tx.tooManyLinksMax(sec.maxLinks) };
   }
 
   const staff = !!user && isStaff(user.role);
@@ -166,7 +167,7 @@ export async function submitComment(input: SubmitInput, ctx: ClientCtx, settings
   const kw = staff ? null : keywordHit(body, name, sec.keywords);
   if (kw) {
     status = "spam";
-    spamReason = `關鍵字：${kw}`;
+    spamReason = tx.keyword(kw);
     logEvent("keyword", ctx, kw);
   } else if (staff || settings.comments.moderation === "none") {
     status = "approved";
@@ -196,7 +197,7 @@ export async function submitComment(input: SubmitInput, ctx: ClientCtx, settings
 
   const out: OutgoingNotification[] = [];
   if (status === "pending") {
-    for (const uid of await moderatorIds()) out.push({ userId: uid, kind: "comment_pending", title: `「${post.title}」有新留言待審核`, body: `${name}：${plainExcerpt(body)}`, link: "/admin/comments?status=pending" });
+    for (const uid of await moderatorIds()) out.push({ userId: uid, kind: "comment_pending", title: tx.newCommentAwaitingModeration(post.title), body: tx.text(name, plainExcerpt(body)), link: "/admin/comments?status=pending" });
   }
   if (status === "approved") {
     out.push(...(await replyNotifications([{ id: row.id, parentId, authorName: name, userId: user?.id ?? null, body }], post)));
@@ -220,7 +221,7 @@ export async function replyNotifications(
   for (const r of rows) {
     const p = parents.find((x) => x.id === r.parentId);
     if (!p?.userId || p.userId === r.userId) continue;
-    out.push({ userId: p.userId, kind: "comment_reply", title: `${r.authorName} 回覆了你在「${post.title}」的留言`, body: plainExcerpt(r.body), link: `/posts/${post.slug}#c-${r.id}` });
+    out.push({ userId: p.userId, kind: "comment_reply", title: tx.repliedComment(r.authorName, post.title), body: plainExcerpt(r.body), link: `/posts/${post.slug}#c-${r.id}` });
   }
   return out;
 }
@@ -259,7 +260,7 @@ export async function moderate(ids: number[], action: ModerationAction, actorId:
     await db.update(comments).set({ status: next, updatedAt: now, approvedAt: next === "approved" ? c.approvedAt ?? now : c.approvedAt }).where(eq(comments.id, c.id));
     if (wasPublic || next === "approved") touched.add(c.postId);
     if (c.userId && c.userId !== actorId && (next === "approved" || next === "spam")) {
-      out.push({ userId: c.userId, kind: "moderation_result", title: next === "approved" ? `你在「${title}」的留言已通過審核` : `你在「${title}」的留言未通過審核`, body: plainExcerpt(c.body), link: next === "approved" ? `/posts/${slug}#c-${c.id}` : null });
+      out.push({ userId: c.userId, kind: "moderation_result", title: next === "approved" ? tx.commentWasApproved(title) : tx.commentWasNotApproved(title), body: plainExcerpt(c.body), link: next === "approved" ? `/posts/${slug}#c-${c.id}` : null });
     }
     if (next === "approved" && !c.approvedAt) out.push(...(await replyNotifications([{ id: c.id, parentId: c.parentId, authorName: c.authorName, userId: c.userId, body: c.body }], { slug, title })));
   }

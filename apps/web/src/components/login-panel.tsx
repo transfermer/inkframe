@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/login-panel";
 import { Button, LinkButton } from "@inkframe/ui";
 import { useState } from "react";
 import { passkeyLoginOptions, passkeyLoginVerify } from "@/server/actions/auth";
@@ -19,7 +20,7 @@ export function LoginPanel({ github, dev }: { github: boolean; dev: boolean }) {
       if (!v.ok) throw new Error(v.error);
       window.location.href = "/admin";
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "登入失敗");
+      setErr(e instanceof Error ? e.message : tx.signFailed);
     } finally {
       setBusy(false);
     }
@@ -27,9 +28,9 @@ export function LoginPanel({ github, dev }: { github: boolean; dev: boolean }) {
   return (
     <div className="stack">
       {err ? <div className="err">{err}</div> : null}
-      <Button primary onClick={passkey} disabled={busy}>{busy ? "等待裝置驗證⋯" : "使用通行金鑰登入"}</Button>
-      {github ? <LinkButton href="/auth/github">使用 GitHub 登入</LinkButton> : null}
-      {dev ? <LinkButton ghost href="/auth/dev">開發模式登入（僅 localhost）</LinkButton> : null}
+      <Button primary onClick={passkey} disabled={busy}>{busy ? tx.waitingDeviceVerification : tx.signPasskey}</Button>
+      {github ? <LinkButton href="/auth/github">{tx.signGithub2}</LinkButton> : null}
+      {dev ? <LinkButton ghost href="/auth/dev">{tx.devModeSignLocalhost}</LinkButton> : null}
     </div>
   );
 }

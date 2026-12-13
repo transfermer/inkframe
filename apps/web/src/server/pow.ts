@@ -1,3 +1,4 @@
+import tx from "@locale/server/pow";
 import "server-only";
 import { leadingZeroBits, type PowChallenge, type PowSolution } from "@/lib/pow";
 import { randomToken, safeEqual } from "./auth/crypto";
@@ -59,10 +60,10 @@ export async function verifySolution(sol: PowSolution | null | undefined, scope:
 }
 
 export const POW_MESSAGES: Record<PowFail, string> = {
-  invalid: "驗證資料無效，請重新整理後再試",
-  expired: "驗證已過期，請再送出一次",
-  scope: "驗證資料不符",
-  fast: "送出太快了，請稍候再試",
-  work: "驗證未通過",
-  replay: "此驗證已使用過，請再送出一次",
+  invalid: tx.invalidVerificationDataPlease,
+  expired: tx.verificationExpiredPleaseSubmit,
+  scope: tx.verificationDataMismatch,
+  fast: tx.submittedTooFastPlease,
+  work: tx.verificationNotPassed,
+  replay: tx.verificationWasAlreadyUsed,
 };

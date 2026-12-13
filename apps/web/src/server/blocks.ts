@@ -1,3 +1,4 @@
+import tx from "@locale/server/blocks";
 import "server-only";
 import { z } from "zod";
 import { embedSrc, safeHref } from "@/lib/blocks/embed";
@@ -15,8 +16,8 @@ import { prepareHast } from "./content";
 
 const MAX_DOC_BYTES = 1_500_000;
 
-const s = (max: number) => z.string().max(max, `文字過長（上限 ${max} 字）`);
-const slugish = z.string().max(120).regex(/^[\p{L}\p{N}_-]*$/u, "代稱只能包含文字、數字、- 與 _");
+const s = (max: number) => z.string().max(max, tx.textTooLongMax(max));
+const slugish = z.string().max(120).regex(/^[\p{L}\p{N}_-]*$/u, tx.slugsOnlyContainLetters);
 const int = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
 
 const PROPS = {
@@ -38,16 +39,16 @@ const leafTypes: BlockType[] = (Object.keys(PROPS) as BlockType[]).filter((t) =>
 const raw = z.object({ id, type: z.enum(Object.keys(PROPS) as [BlockType, ...BlockType[]]), props: z.record(z.string(), z.unknown()).default({}), columns: z.array(z.array(z.unknown()).max(40)).max(3).optional() });
 
 function label(b: { type: BlockType }, where: string) {
-  return `${where}「${BLOCK_META[b.type].label}」`;
+  return tx.text(where, BLOCK_META[b.type].label);
 }
 
 function fixProps(type: BlockType, input: Record<string, unknown>, where: string) {
   const r = PROPS[type].safeParse({ ...defaultProps(type), ...input });
-  if (!r.success) throw new UserError(`${label({ type }, where)}：${r.error.issues[0]?.message ?? "格式錯誤"}`);
+  if (!r.success) throw new UserError(tx.text2(label({ type }, where), r.error.issues[0]?.message ?? tx.invalidFormat));
   const p = r.data as Record<string, unknown>;
   const url = (k: string, mailto: boolean) => {
     const v = safeHref(String(p[k] ?? ""), mailto);
-    if (v === null) throw new UserError(`${label({ type }, where)}：網址格式不正確（${String(p[k]).slice(0, 60)}）`);
+    if (v === null) throw new UserError(tx.invalidUrl(label({ type }, where), String(p[k]).slice(0, 60)));
     p[k] = v;
   };
   switch (type) {
@@ -63,7 +64,7 @@ function fixProps(type: BlockType, input: Record<string, unknown>, where: string
       break;
     case "richtext": {
       const src = String(p.source ?? "");
-      if (src.trim() && !p.hast) throw new UserError(`${label({ type }, where)}：尚未編譯，請重新儲存`);
+      if (src.trim() && !p.hast) throw new UserError(tx.notCompiledYetPlease(label({ type }, where)));
       p.hast = src.trim() ? prepareHast(p.hast as string) : null;
       break;
     }
@@ -72,7 +73,7 @@ function fixProps(type: BlockType, input: Record<string, unknown>, where: string
       if (!u) p.src = "";
       else {
         const e = embedSrc(u);
-        if (!e) throw new UserError(`${label({ type }, where)}：只支援 YouTube、Vimeo、CodePen、Spotify、Figma 的網址`);
+        if (!e) throw new UserError(tx.onlyYoutubeVimeoCodepen(label({ type }, where)));
         p.url = u;
         p.src = e;
       }
@@ -84,39 +85,39 @@ function fixProps(type: BlockType, input: Record<string, unknown>, where: string
 
 /** Validate + normalise a blocks document; returns the JSON string to store. */
 export function validateBlocksSource(source: string): string {
-  if (source.length > MAX_DOC_BYTES) throw new UserError("頁面內容過大（上限約 1.5 MB）");
+  if (source.length > MAX_DOC_BYTES) throw new UserError(tx.pageContentTooLarge);
   let doc: unknown;
   try {
     doc = JSON.parse(source);
   } catch {
-    throw new UserError("區塊資料格式錯誤");
+    throw new UserError(tx.invalidBlockData);
   }
-  const top = z.object({ v: z.literal(1).default(1), blocks: z.array(z.unknown()).max(MAX_BLOCKS, `區塊過多（上限 ${MAX_BLOCKS}）`) }).safeParse(doc);
-  if (!top.success) throw new UserError(top.error.issues[0]?.message ?? "區塊資料格式錯誤");
+  const top = z.object({ v: z.literal(1).default(1), blocks: z.array(z.unknown()).max(MAX_BLOCKS, tx.tooManyBlocksMax(MAX_BLOCKS)) }).safeParse(doc);
+  if (!top.success) throw new UserError(top.error.issues[0]?.message ?? tx.invalidBlockData);
   const seen = new Set<string>();
   let total = 0;
   const one = (x: unknown, where: string, nested: boolean): Block => {
     const r = raw.safeParse(x);
-    if (!r.success) throw new UserError(`${where}：區塊格式錯誤`);
+    if (!r.success) throw new UserError(tx.invalidBlock(where));
     const b = r.data;
-    if (seen.has(b.id)) throw new UserError(`${where}：區塊 id 重複`);
+    if (seen.has(b.id)) throw new UserError(tx.duplicateBlockId(where));
     seen.add(b.id);
-    if (++total > MAX_BLOCKS) throw new UserError(`區塊過多（上限 ${MAX_BLOCKS}）`);
-    if (nested && !leafTypes.includes(b.type)) throw new UserError(`${where}：欄內不能再放多欄區塊`);
+    if (++total > MAX_BLOCKS) throw new UserError(tx.tooManyBlocksMax(MAX_BLOCKS));
+    if (nested && !leafTypes.includes(b.type)) throw new UserError(tx.columnsBlockCantContain(where));
     const props = fixProps(b.type, b.props, where);
     const out = { id: b.id, type: b.type, props } as Block;
     if (b.type === "columns") {
       const count = (props as { count: 2 | 3 }).count;
       const cols = (b.columns ?? []).slice(0, count);
       while (cols.length < count) cols.push([]);
-      out.columns = cols.map((col, ci) => col.map((c, i) => one(c, `${where} 第 ${ci + 1} 欄第 ${i + 1} 個`, true)));
+      out.columns = cols.map((col, ci) => col.map((c, i) => one(c, tx.columnItem(where, ci + 1, i + 1), true)));
     }
     return out;
   };
-  const blocks = top.data.blocks.map((b, i) => one(b, `第 ${i + 1} 個區塊`, false));
+  const blocks = top.data.blocks.map((b, i) => one(b, tx.block(i + 1), false));
   const out: BlocksDoc = { v: 1, blocks };
   const json = JSON.stringify(out);
-  if (json.length > MAX_DOC_BYTES) throw new UserError("頁面內容過大（上限約 1.5 MB）");
+  if (json.length > MAX_DOC_BYTES) throw new UserError(tx.pageContentTooLarge);
   return json;
 }
 

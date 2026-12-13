@@ -1,14 +1,15 @@
+import tx from "@locale/app/admin/users/page";
 import { sql } from "drizzle-orm";
 import { Top } from "@/components/admin/top";
 import { UsersManager } from "@/components/admin/users-manager";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { can, type Role } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 
 export default async function UsersPage() {
   const me = await requireUserPage();
-  if (!can(me.role, "users.manage")) return <div className="adm-body"><div className="err">權限不足：僅管理員可管理使用者。</div></div>;
+  if (!can(me.role, "users.manage")) return <div className="adm-body"><div className="err">{tx.permissionDeniedOnlyAdmins}</div></div>;
   const db = await getDb();
   const rows = await db.all<{ id: string; name: string; githubLogin: string | null; role: Role; status: string; lastLoginAt: number | null; passkeys: number; sessions: number }>(sql`
     SELECT u.id, u.name, u.github_login AS githubLogin, u.role, u.status, u.last_login_at AS lastLoginAt,

@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/admin/trash-manager";
 import { Button } from "@inkframe/ui";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -9,7 +10,7 @@ import { emptyTrash, purgeTrashItems, restoreTrashItems } from "@/server/actions
 import type { AllSettings } from "@/server/settings";
 
 type Row = { id: number; entityType: string; entityId: string; label: string; deletedByName: string | null; deletedAt: number };
-const TYPE: Record<string, string> = { post: "文章", page: "頁面", media: "媒體", category: "分類", tag: "標籤", comment: "留言", link: "友鏈", work: "作品", album: "相簿", subscriber: "訂閱者" };
+const TYPE: Record<string, string> = { post: tx.post, page: tx.page, media: tx.media, category: tx.category, tag: tx.tag, comment: tx.comment, link: tx.link, work: tx.work, album: tx.album, subscriber: tx.subscriber };
 
 export function TrashManager({ rows, tz, retention, canSettings }: { rows: Row[]; tz: string; retention: AllSettings["trash"]; canSettings: boolean }) {
   const router = useRouter();
@@ -29,54 +30,54 @@ export function TrashManager({ rows, tz, retention, canSettings }: { rows: Row[]
     });
   const restore = (ids: number[]) => run(() => restoreTrashItems(ids), (d) => {
     const x = d as { restored: number; errors: string[] };
-    return `已還原 ${x.restored} 項${x.errors.length ? `；${x.errors.join("；")}` : ""}`;
+    return tx.restoredItems(x.restored, x.errors.length ? tx.text(x.errors.join(tx.text2)) : "");
   });
-  const purge = (ids: number[]) => confirm(`永久刪除 ${ids.length} 項？此動作無法復原。`) && run(() => purgeTrashItems(ids), (d) => `已永久刪除 ${(d as { purged: number }).purged} 項`);
+  const purge = (ids: number[]) => confirm(tx.permanentlyDeleteItemsCant(ids.length)) && run(() => purgeTrashItems(ids), (d) => tx.permanentlyDeletedItems((d as { purged: number }).purged));
   const left = (at: number) => Math.max(0, Math.ceil((at + ret.retentionDays * 86_400_000 - now) / 86_400_000));
 
   return (
     <>
       {msg ? <div className={msg.tone} role="status">{msg.text}</div> : null}
       <div className="bulk">
-        <span className="mono">已選 {sel.size} 項</span>
-        <Button small disabled={busy || !sel.size} onClick={() => restore([...sel])}>還原</Button>
-        <Button small ghost disabled={busy || !sel.size} onClick={() => purge([...sel])}>永久刪除</Button>
-        {canSettings && rows.length ? <Button small ghost disabled={busy} onClick={() => confirm("清空回收桶？全部項目將永久刪除。") && run(() => emptyTrash(), (d) => `已清空（${(d as { purged: number }).purged} 項）`)}>清空回收桶</Button> : null}
+        <span className="mono">{tx.selected(sel.size)}</span>
+        <Button small disabled={busy || !sel.size} onClick={() => restore([...sel])}>{tx.restore}</Button>
+        <Button small ghost disabled={busy || !sel.size} onClick={() => purge([...sel])}>{tx.deletePermanently}</Button>
+        {canSettings && rows.length ? <Button small ghost disabled={busy} onClick={() => confirm(tx.emptyTrashEveryItem) && run(() => emptyTrash(), (d) => tx.emptiedItems((d as { purged: number }).purged))}>{tx.emptyTrash}</Button> : null}
       </div>
       <table className="tbl">
         <thead>
           <tr>
-            <th style={{ width: 32 }}><input type="checkbox" className="chk" aria-label="全選" checked={rows.length > 0 && sel.size === rows.length} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th>
-            <th>項目</th><th>類型</th><th>刪除者</th><th>刪除時間</th><th>自動刪除</th><th />
+            <th style={{ width: 32 }}><input type="checkbox" className="chk" aria-label={tx.selectAll} checked={rows.length > 0 && sel.size === rows.length} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th>
+            <th>{tx.item}</th><th>{tx.type}</th><th>{tx.deleted}</th><th>{tx.deleted2}</th><th>{tx.autoDelete}</th><th />
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} data-trash={`${r.entityType}:${r.entityId}`}>
-              <td><input type="checkbox" className="chk" checked={sel.has(r.id)} onChange={() => toggle(r.id)} aria-label={`選取 ${r.label}`} /></td>
+              <td><input type="checkbox" className="chk" checked={sel.has(r.id)} onChange={() => toggle(r.id)} aria-label={tx.select(r.label)} /></td>
               <td><b>{r.label}</b><div className="mono muted">#{r.entityId}</div></td>
               <td><span className="tag">{TYPE[r.entityType] ?? r.entityType}</span></td>
               <td>{r.deletedByName || "—"}</td>
               <td className="mono">{fmtDate(r.deletedAt, "ymd", tz)} {fmtTime(r.deletedAt, tz)}</td>
-              <td className="mono">{left(r.deletedAt)} 天後</td>
+              <td className="mono">{left(r.deletedAt)} {tx.days}</td>
               <td className="row-acts" style={{ whiteSpace: "nowrap" }}>
-                <button className="lnk" disabled={busy} onClick={() => restore([r.id])}>還原</button>{" · "}
-                <button className="lnk" disabled={busy} onClick={() => purge([r.id])}>永久刪除</button>
+                <button className="lnk" disabled={busy} onClick={() => restore([r.id])}>{tx.restore}</button>{" · "}
+                <button className="lnk" disabled={busy} onClick={() => purge([r.id])}>{tx.deletePermanently}</button>
               </td>
             </tr>
           ))}
-          {!rows.length ? <tr><td colSpan={7} className="muted">回收桶是空的。</td></tr> : null}
+          {!rows.length ? <tr><td colSpan={7} className="muted">{tx.trashEmpty}</td></tr> : null}
         </tbody>
       </table>
       {canSettings ? (
         <section className="box" style={{ padding: 20, marginTop: 24, maxWidth: 560 }}>
-          <b>保留期限</b>
+          <b>{tx.retention}</b>
           <div className="form-row" style={{ marginTop: 10 }}>
-            <label className="fld v"><span>回收桶（天）</span><input className="input" type="number" min={1} value={ret.retentionDays} onChange={(e) => setRet({ ...ret, retentionDays: Number(e.target.value) })} /></label>
-            <label className="fld v"><span>稽核日誌（天）</span><input className="input" type="number" min={7} value={ret.auditRetentionDays} onChange={(e) => setRet({ ...ret, auditRetentionDays: Number(e.target.value) })} /></label>
-            <Button small disabled={busy} onClick={() => run(() => saveSettingsAction("trash", ret), () => "已儲存保留期限")}>儲存</Button>
+            <label className="fld v"><span>{tx.trashDays}</span><input className="input" type="number" min={1} value={ret.retentionDays} onChange={(e) => setRet({ ...ret, retentionDays: Number(e.target.value) })} /></label>
+            <label className="fld v"><span>{tx.auditLogDays}</span><input className="input" type="number" min={7} value={ret.auditRetentionDays} onChange={(e) => setRet({ ...ret, auditRetentionDays: Number(e.target.value) })} /></label>
+            <Button small disabled={busy} onClick={() => run(() => saveSettingsAction("trash", ret), () => tx.retentionSaved)}>{tx.save}</Button>
           </div>
-          <p className="help">排程（每小時第一次執行）會清除超過期限的項目與紀錄。</p>
+          <p className="help">{tx.schedulerFirstRunEach}</p>
         </section>
       ) : null}
     </>

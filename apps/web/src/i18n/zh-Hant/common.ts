@@ -1,5 +1,7 @@
-/** UI strings (Traditional Chinese). Add another locale by mirroring this object's shape. */
-export const zhHant = {
+/** Shared UI strings (Traditional Chinese). Must match ../en/common.ts key for key. */
+import type en from "../en/common";
+
+const zh: typeof en = {
   locale: "zh-Hant",
   site: {
     nav: { posts: "文章", works: "作品", photos: "相簿", links: "友鏈", about: "關於" },
@@ -60,7 +62,6 @@ export const zhHant = {
       current: "目前",
     },
   },
-} as const;
+};
 
-export const t = zhHant;
-export type Dict = typeof zhHant;
+export default zh;

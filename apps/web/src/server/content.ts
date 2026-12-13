@@ -1,3 +1,4 @@
+import tx from "@locale/server/content";
 import "server-only";
 import type { Root } from "hast";
 import { and, desc, eq } from "drizzle-orm";
@@ -12,19 +13,19 @@ const MAX_SOURCE_BYTES = 500_000;
 /** Re-sanitize client-compiled HAST before it is stored. Never trust the browser. */
 export function prepareHast(json: string | null | undefined): string | null {
   if (!json) return null;
-  if (json.length > MAX_HAST_BYTES) throw new UserError("內容過大");
+  if (json.length > MAX_HAST_BYTES) throw new UserError(tx.contentTooLarge);
   let tree: Root;
   try {
     tree = JSON.parse(json) as Root;
   } catch {
-    throw new UserError("編譯結果格式錯誤");
+    throw new UserError(tx.invalidCompiledOutput);
   }
-  if (!tree || tree.type !== "root") throw new UserError("編譯結果格式錯誤");
+  if (!tree || tree.type !== "root") throw new UserError(tx.invalidCompiledOutput);
   return JSON.stringify(sanitizeHast(tree));
 }
 
 export function checkSource(source: string) {
-  if (source.length > MAX_SOURCE_BYTES) throw new UserError("內容過大（上限 500 KB）");
+  if (source.length > MAX_SOURCE_BYTES) throw new UserError(tx.contentTooLargeMax);
 }
 
 type RevInput = {

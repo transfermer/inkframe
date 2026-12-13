@@ -1,7 +1,8 @@
+import tx from "@locale/app/admin/subscribers/page";
 import { and, desc, eq, like, sql, type SQL } from "drizzle-orm";
 import { Top } from "@/components/admin/top";
 import { SubscribersManager } from "@/components/admin/subscribers-manager";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb, getEnv } from "@/server/db";
@@ -13,7 +14,7 @@ const STATUS = ["confirmed", "pending", "unsubscribed"] as const;
 
 export default async function SubscribersPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
   const user = await requireUserPage();
-  if (!can(user.role, "subscribers.manage")) return <div className="adm-body"><div className="err">權限不足：訂閱者管理僅限管理員。</div></div>;
+  if (!can(user.role, "subscribers.manage")) return <div className="adm-body"><div className="err">{tx.permissionDeniedSubscriberManagement}</div></div>;
   const sp = await searchParams;
   const status = STATUS.includes(sp.status as (typeof STATUS)[number]) ? (sp.status as (typeof STATUS)[number]) : null;
   const q = (sp.q ?? "").trim().toLowerCase().slice(0, 100);
@@ -48,30 +49,30 @@ export default async function SubscribersPage({ searchParams }: { searchParams: 
   return (
     <>
       <Top crumb={`${t.admin.groups.interact} / ${t.admin.nav.subscribers}`}>
-        <a className="btn sm" href={`/admin/subscribers/export${status ? `?status=${status}` : ""}`} download>匯出 CSV</a>
-        <a className="mono" href="/subscribe" target="_blank" rel="noreferrer">前台 /subscribe ↗</a>
+        <a className="btn sm" href={`/admin/subscribers/export${status ? `?status=${status}` : ""}`} download>{tx.exportCsv}</a>
+        <a className="mono" href="/subscribe" target="_blank" rel="noreferrer">{tx.siteSubscribe}</a>
       </Top>
       <div className="adm-body">
         <h1>{t.admin.nav.subscribers}</h1>
         {!configured ? (
           <div className="warn" role="status" style={{ marginBottom: 16 }}>
-            尚未設定寄信服務：請設定 <code>RESEND_API_KEY</code> 與 <code>RESEND_FROM</code>（寄件地址須在 Resend 驗證過的自有網域，workers.dev 無法驗證）。設定前前台不顯示訂閱表單、也不會寄任何信。
+            {tx.mailServiceNotConfigured} <code>RESEND_API_KEY</code> {tx.and} <code>RESEND_FROM</code>{tx.senderAddressMustOwn}
           </div>
         ) : !settings.subscribe.enabled ? (
-          <div className="warn" role="status" style={{ marginBottom: 16 }}>Email 訂閱已在下方設定中關閉：前台不顯示表單、排程不寄信。</div>
+          <div className="warn" role="status" style={{ marginBottom: 16 }}>{tx.emailSubscriptionsTurnedOff}</div>
         ) : null}
         <div className="stats">
-          <div className="stat"><div className="v">{c.confirmed}</div><div className="k">已確認</div></div>
-          <div className="stat"><div className="v">{c.pending}</div><div className="k">待確認</div></div>
-          <div className="stat"><div className="v">{c.unsubscribed}</div><div className="k">已取消</div></div>
-          <div className="stat" data-testid="sent-today"><div className="v">{q2.sentToday}<small className="muted"> / {settings.subscribe.dailyCap}</small></div><div className="k">今日已寄（UTC）</div></div>
-          <div className="stat" data-testid="sent-month"><div className="v">{q2.sentMonth}<small className="muted"> / {settings.subscribe.monthlyCap}</small></div><div className="k">本月已寄</div></div>
+          <div className="stat"><div className="v">{c.confirmed}</div><div className="k">{tx.confirmed}</div></div>
+          <div className="stat"><div className="v">{c.pending}</div><div className="k">{tx.pending}</div></div>
+          <div className="stat"><div className="v">{c.unsubscribed}</div><div className="k">{tx.unsubscribed}</div></div>
+          <div className="stat" data-testid="sent-today"><div className="v">{q2.sentToday}<small className="muted"> / {settings.subscribe.dailyCap}</small></div><div className="k">{tx.sentTodayUtc}</div></div>
+          <div className="stat" data-testid="sent-month"><div className="v">{q2.sentMonth}<small className="muted"> / {settings.subscribe.monthlyCap}</small></div><div className="k">{tx.sentMonth}</div></div>
         </div>
         <div className="seg" style={{ margin: "16px 0" }}>
-          <a href={qs(null)} className={!status ? "on" : undefined}>全部</a>
-          <a href={qs("confirmed")} className={status === "confirmed" ? "on" : undefined}>已確認</a>
-          <a href={qs("pending")} className={status === "pending" ? "on" : undefined}>待確認</a>
-          <a href={qs("unsubscribed")} className={status === "unsubscribed" ? "on" : undefined}>已取消</a>
+          <a href={qs(null)} className={!status ? "on" : undefined}>{tx.all}</a>
+          <a href={qs("confirmed")} className={status === "confirmed" ? "on" : undefined}>{tx.confirmed}</a>
+          <a href={qs("pending")} className={status === "pending" ? "on" : undefined}>{tx.pending}</a>
+          <a href={qs("unsubscribed")} className={status === "unsubscribed" ? "on" : undefined}>{tx.unsubscribed}</a>
         </div>
         <SubscribersManager
           rows={rows}

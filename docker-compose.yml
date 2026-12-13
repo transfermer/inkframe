@@ -1,6 +1,11 @@
 services:
   inkframe:
-    build: .
+    build:
+      context: .
+      args:
+        # UI language, compiled in at build time: en (default) or zh-Hant.
+        # Change it with `INKFRAME_LOCALE=zh-Hant docker compose up -d --build`.
+        INKFRAME_LOCALE: ${INKFRAME_LOCALE:-en}
     image: inkframe:latest
     ports:
       - "3000:3000"
@@ -10,6 +15,7 @@ services:
       DATABASE_PATH: /data/inkframe.db
       LOCAL_STORAGE_DIR: /data/uploads
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      INKFRAME_LOCALE: ${INKFRAME_LOCALE:-en}   # informational; the image's language is set by the build arg above
     volumes:
       - ./data:/data           # SQLite file + uploaded media
     restart: unless-stopped

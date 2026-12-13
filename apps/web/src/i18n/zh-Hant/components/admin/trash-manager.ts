@@ -1,0 +1,43 @@
+/** UI strings for src/components/admin/trash-manager (Traditional Chinese). Must match the English file key for key. */
+import type en from "../../../en/components/admin/trash-manager";
+
+const zh: typeof en = {
+  post: "文章",
+  page: "頁面",
+  media: "媒體",
+  category: "分類",
+  tag: "標籤",
+  comment: "留言",
+  link: "友鏈",
+  work: "作品",
+  album: "相簿",
+  subscriber: "訂閱者",
+  restoredItems: (a: unknown, b: unknown) => `已還原 ${a} 項${b}`,
+  text: (a: unknown) => `；${a}`,
+  text2: "；",
+  permanentlyDeleteItemsCant: (a: unknown) => `永久刪除 ${a} 項？此動作無法復原。`,
+  permanentlyDeletedItems: (a: unknown) => `已永久刪除 ${a} 項`,
+  selected: (a: unknown) => `已選 ${a} 項`,
+  restore: "還原",
+  deletePermanently: "永久刪除",
+  emptyTrash: "清空回收桶",
+  emptyTrashEveryItem: "清空回收桶？全部項目將永久刪除。",
+  emptiedItems: (a: unknown) => `已清空（${a} 項）`,
+  selectAll: "全選",
+  item: "項目",
+  type: "類型",
+  deleted: "刪除者",
+  deleted2: "刪除時間",
+  autoDelete: "自動刪除",
+  select: (a: unknown) => `選取 ${a}`,
+  days: "天後",
+  trashEmpty: "回收桶是空的。",
+  retention: "保留期限",
+  trashDays: "回收桶（天）",
+  auditLogDays: "稽核日誌（天）",
+  save: "儲存",
+  retentionSaved: "已儲存保留期限",
+  schedulerFirstRunEach: "排程（每小時第一次執行）會清除超過期限的項目與紀錄。",
+};
+
+export default zh;

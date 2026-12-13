@@ -41,6 +41,28 @@ inkframe/
 
 平台在**建置時**選擇：`INKFRAME_TARGET=cloudflare`（預設）或 `node`。`@platform` 別名讓 better-sqlite3 / fs 不會進入 Worker bundle。
 
+### 介面語言 / UI language（`INKFRAME_LOCALE`）
+
+每個安裝只有**一種**介面語言，在**建置時**決定 / One UI language per install, chosen at **build time**:
+
+| `INKFRAME_LOCALE` | 語言 / Language |
+|---|---|
+| `en`（預設 / default） | English |
+| `zh-Hant` | 繁體中文 / Traditional Chinese |
+
+- 前台、後台、設定、登入、Email、通知、週報、Feed 標題、OG 圖、錯誤頁、驗證訊息、CSV 標題、稽核標籤、區塊編輯器、搜尋介面都跟著它；`<html lang>`、JSON-LD `inLanguage`、RSS `<language>`、`og:locale` 與 Intl 日期格式也是。Everything user-facing follows it, plus `<html lang>`, JSON-LD `inLanguage`, RSS `<language>`, `og:locale` and Intl formatting.
+- 沒有 `/zh/` 路徑、沒有執行期切換、不看 cookie / Accept-Language；**改語言要重新建置**。No `/zh/` paths, no runtime switching, no cookie / Accept-Language — changing it needs a rebuild.
+- `@locale/<namespace>` 在建置時別名到 `apps/web/src/i18n/<locale>/`，只有選定的字典會被打包。Only the chosen dictionary is bundled.
+- 使用者內容與資料庫資料不會被翻譯；網站名稱 / 描述的**預設值**跟著語言。User content is never translated; only the default site title / description follow the locale.
+- 搜尋在兩種語言下都支援中文斷詞（CJK 以 `Intl.Segmenter` + 雙字詞處理）。Search segments Chinese on either build.
+- 字串在 `apps/web/src/i18n/en/*.ts`（型別來源）與 `zh-Hant/*.ts`；`node scripts/i18n-check.mjs` 檢查 `src/` 沒有殘留中文、兩邊 key 一致。Strings live in `src/i18n/{en,zh-Hant}/*.ts`; `node scripts/i18n-check.mjs` fails on CJK outside `src/i18n` and on key mismatches.
+
+```bash
+INKFRAME_LOCALE=zh-Hant pnpm deploy:cf                                  # Workers
+INKFRAME_LOCALE=zh-Hant docker compose up -d --build                    # Docker（build arg）
+docker build --build-arg INKFRAME_LOCALE=zh-Hant -t inkframe .
+```
+
 ## 需求
 
 - Node.js 22（≥ 20.9）、pnpm（`corepack enable`）
@@ -103,8 +125,8 @@ npx wrangler secret put BACKUP_GITHUB_TOKEN    # （選用，Phase 4）自動備
 # 5) 建立資料表
 npx wrangler d1 migrations apply DB --remote
 
-# 6) 建置並部署
-pnpm deploy:cf
+# 6) 建置並部署（介面語言在建置時決定：預設 en；中文站請加 INKFRAME_LOCALE=zh-Hant）
+INKFRAME_LOCALE=zh-Hant pnpm deploy:cf
 ```
 
 部署後開啟 `https://<你的網域>/setup`，用 `SETUP_TOKEN` 建立管理員，接著在「我的帳號」**立刻新增通行金鑰**或綁定 GitHub（否則工作階段過期後無法再登入）。
@@ -126,7 +148,7 @@ pnpm deploy:cf
 ```bash
 cp apps/web/.env.example apps/web/.env      # 填 SETUP_TOKEN、SITE_URL；STORAGE_DRIVER=local
 mkdir -p data && sudo chown -R 1000:1000 data
-docker compose up -d --build                # http://localhost:3000/setup
+docker compose up -d --build                # http://localhost:3000/setup（英文介面；中文：INKFRAME_LOCALE=zh-Hant docker compose up -d --build）
 ```
 
 - 資料：`./data/inkframe.db`（SQLite，啟動時自動套用 migrations）與 `./data/uploads`（媒體）。

@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/posts";
 import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { canOn, can } from "@/lib/rbac";
 import { isValidSlug, slugify } from "@/lib/slug";
@@ -63,7 +64,7 @@ async function uniqueSlug(base: string, selfId?: number) {
     if (!hit) return slug;
     slug = `${base}-${i}`;
   }
-  throw new UserError("網址重複");
+  throw new UserError(tx.urlAlreadyUse);
 }
 
 async function syncTags(postId: number, names: string[]) {
@@ -90,22 +91,22 @@ export async function savePost(input: PostInput) {
     const db = await getDb();
     checkSource(input.source);
     const now = Date.now();
-    const title = input.title.trim().slice(0, 200) || "未命名";
+    const title = input.title.trim().slice(0, 200) || tx.untitled;
     const rawSlug = slugify(input.slug || input.title) || `post-${now.toString(36)}`;
-    if (!isValidSlug(rawSlug)) throw new UserError("網址格式不正確");
+    if (!isValidSlug(rawSlug)) throw new UserError(tx.invalidUrl);
     const hast = prepareHast(input.hast);
 
     let existing = input.id ? await db.select().from(posts).where(eq(posts.id, input.id)).get() : undefined;
-    if (input.id && !existing) throw new UserError("找不到文章");
-    if (existing?.deletedAt) throw new UserError("此文章在回收桶中，請先還原");
+    if (input.id && !existing) throw new UserError(tx.postNotFound);
+    if (existing?.deletedAt) throw new UserError(tx.postTrashRestoreFirst);
 
     if (existing) {
-      if (!canOn(user, "edit", existing.authorId)) throw new UserError("你沒有編輯此文章的權限");
-    } else if (!can(user.role, "post.create")) throw new UserError("你沒有新增文章的權限");
+      if (!canOn(user, "edit", existing.authorId)) throw new UserError(tx.dontHavePermissionEdit2);
+    } else if (!can(user.role, "post.create")) throw new UserError(tx.dontHavePermissionCreate);
 
     const wantsPublish = input.intent === "publish";
     if ((wantsPublish || input.intent === "unpublish") && !canOn(user, "publish", existing?.authorId ?? user.id)) {
-      throw new UserError("你沒有發布權限（投稿者請交由編輯發布）");
+      throw new UserError(tx.dontHavePermissionPublish);
     }
 
     // Autosave on a live post never touches the live row: it is kept as a revision only.
@@ -194,11 +195,11 @@ export async function deletePost(id: number) {
     const user = await requireUser();
     const db = await getDb();
     const p = await db.select().from(posts).where(eq(posts.id, id)).get();
-    if (!p) throw new UserError("找不到文章");
-    if (!canOn(user, "delete", p.authorId)) throw new UserError("你沒有刪除此文章的權限");
+    if (!p) throw new UserError(tx.postNotFound);
+    if (!canOn(user, "delete", p.authorId)) throw new UserError(tx.dontHavePermissionDelete);
     // Phase 3: soft delete → 回收桶 (restore / permanent delete there)
     await trashPost(id, user);
-    await audit({ action: "post.trash", entityType: "post", entityId: id, label: p.title, summary: `原狀態 ${p.status}` });
+    await audit({ action: "post.trash", entityType: "post", entityId: id, label: p.title, summary: tx.previousStatus(p.status) });
     return null;
   });
 }
@@ -207,13 +208,13 @@ export async function deletePost(id: number) {
 async function assertCanReadRevisions(user: Awaited<ReturnType<typeof requireUser>>, entityType: string, entityId: number) {
   const db = await getDb();
   if (entityType === "page") {
-    if (!can(user.role, "page.manage")) throw new UserError("權限不足");
+    if (!can(user.role, "page.manage")) throw new UserError(tx.permissionDenied);
     return;
   }
-  if (entityType !== "post") throw new UserError("找不到版本");
+  if (entityType !== "post") throw new UserError(tx.revisionNotFound);
   const p = await db.select({ authorId: posts.authorId }).from(posts).where(eq(posts.id, entityId)).get();
-  if (!p) throw new UserError("找不到文章");
-  if (!canOn(user, "edit", p.authorId)) throw new UserError("權限不足");
+  if (!p) throw new UserError(tx.postNotFound);
+  if (!canOn(user, "edit", p.authorId)) throw new UserError(tx.permissionDenied);
 }
 
 export async function getRevisions(entityType: "post" | "page", entityId: number) {
@@ -233,7 +234,7 @@ export async function getRevisionSource(revisionId: number) {
       .from(postRevisions)
       .where(eq(postRevisions.id, revisionId))
       .get();
-    if (!r) throw new UserError("找不到版本");
+    if (!r) throw new UserError(tx.revisionNotFound);
     await assertCanReadRevisions(user, r.entityType, r.entityId);
     return r;
   });
@@ -245,20 +246,20 @@ export async function restoreRevision(revisionId: number) {
     const user = await requireUser();
     const db = await getDb();
     const r = await db.select().from(postRevisions).where(eq(postRevisions.id, revisionId)).get();
-    if (!r || r.entityType !== "post") throw new UserError("找不到版本");
+    if (!r || r.entityType !== "post") throw new UserError(tx.revisionNotFound);
     const p = await db.select().from(posts).where(eq(posts.id, r.entityId)).get();
-    if (!p) throw new UserError("找不到文章");
-    if (p.deletedAt) throw new UserError("此文章在回收桶中，請先還原");
-    if (!canOn(user, "edit", p.authorId)) throw new UserError("權限不足");
+    if (!p) throw new UserError(tx.postNotFound);
+    if (p.deletedAt) throw new UserError(tx.postTrashRestoreFirst);
+    if (!canOn(user, "edit", p.authorId)) throw new UserError(tx.permissionDenied);
     const live = p.status === "published";
-    if (live && !canOn(user, "publish", p.authorId)) throw new UserError("還原已發布文章需要發布權限");
+    if (live && !canOn(user, "publish", p.authorId)) throw new UserError(tx.restoringPublishedPostRequires);
     await db.update(posts).set({ title: r.title, source: r.source, hast: r.hast, updatedAt: Date.now() }).where(eq(posts.id, p.id));
-    const version = await writeRevision({ entityType: "post", entityId: p.id, title: r.title, source: r.source, hast: r.hast, kind: "restore", authorId: user.id, note: `還原自 v${r.version}` });
+    const version = await writeRevision({ entityType: "post", entityId: p.id, title: r.title, source: r.source, hast: r.hast, kind: "restore", authorId: user.id, note: tx.restoredFromV(r.version) });
     if (live) {
       revalidateContent([`/posts/${p.slug}`, ...FEED_PATHS]);
       await syncPostSearch(p.id);
     }
-    await audit({ action: "post.revision_restore", entityType: "post", entityId: p.id, label: r.title, summary: `還原自 v${r.version} → v${version}`, before: { title: p.title, source: p.source }, after: { title: r.title, source: r.source } });
+    await audit({ action: "post.revision_restore", entityType: "post", entityId: p.id, label: r.title, summary: tx.restoredFromVV(r.version, version), before: { title: p.title, source: p.source }, after: { title: r.title, source: r.source } });
     return { version, title: r.title, source: r.source };
   });
 }
@@ -269,9 +270,9 @@ export async function bulkSetStatus(ids: number[], status: "draft" | "published"
     const db = await getDb();
     const rows = await db.select().from(posts).where(and(inArray(posts.id, ids.slice(0, 100)), isNull(posts.deletedAt))).orderBy(desc(posts.id)).all();
     for (const p of rows) {
-      if (!canOn(user, "publish", p.authorId)) throw new UserError("部分文章沒有發布權限");
+      if (!canOn(user, "publish", p.authorId)) throw new UserError(tx.somePostsCantPublished);
     }
-    if (!["draft", "published"].includes(status)) throw new UserError("狀態不正確");
+    if (!["draft", "published"].includes(status)) throw new UserError(tx.invalidStatus);
     const now = Date.now();
     let changed = 0;
     for (const p of rows) {
@@ -286,7 +287,7 @@ export async function bulkSetStatus(ids: number[], status: "draft" | "published"
       if (status === "published") for (const p of rows) await enqueuePostMail(p.id).catch(() => false);
       const { purgeSearchIndex } = await import("../revalidate");
       purgeSearchIndex();
-      await audit({ action: "post.bulk_status", entityType: "post", entityId: rows.map((p) => p.id).join(","), label: `${changed} 篇`, summary: `→ ${status}`, diff: Object.fromEntries(rows.filter((p) => p.status !== status).map((p) => [p.title.slice(0, 40), [p.status, status]])) });
+      await audit({ action: "post.bulk_status", entityType: "post", entityId: rows.map((p) => p.id).join(","), label: tx.posts(changed), summary: `→ ${status}`, diff: Object.fromEntries(rows.filter((p) => p.status !== status).map((p) => [p.title.slice(0, 40), [p.status, status]])) });
     }
     return { changed };
   });

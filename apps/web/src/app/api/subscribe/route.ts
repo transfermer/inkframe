@@ -1,3 +1,4 @@
+import tx from "@locale/app/api/subscribe/route";
 import { eq } from "drizzle-orm";
 import { randomToken } from "@/server/auth/crypto";
 import { emailHash } from "@/server/comments";
@@ -24,24 +25,24 @@ const EMAIL = /^[^\s@<>"',;]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
  */
 export async function POST(req: Request) {
   const g = await guard("/api/subscribe");
-  if (!g.ok) return json({ error: "已封鎖" }, 403);
+  if (!g.ok) return json({ error: tx.blocked }, 403);
   if (!sameOrigin(req)) return json({ error: "Forbidden" }, 403);
   const env = await getEnv();
   const settings = g.settings;
-  if (!subscriptionsOn(settings, env)) return json({ error: "目前未開放訂閱" }, 404);
+  if (!subscriptionsOn(settings, env)) return json({ error: tx.subscriptionsNotOpenRight }, 404);
   const rl = await rateLimit(`sub:${g.ctx.ip}`, settings.subscribe.subscribeLimit, 3600);
   if (!rl.ok) {
     logEvent("rate", g.ctx, "subscribe");
-    return json({ error: "請求過於頻繁，請稍後再試" }, 429, { "Retry-After": String(rl.retryAfter) });
+    return json({ error: tx.tooManyRequestsPlease }, 429, { "Retry-After": String(rl.retryAfter) });
   }
   const body = await readJson<Body>(req, 4000);
-  if (!body) return json({ error: "格式錯誤" }, 400);
+  if (!body) return json({ error: tx.invalidFormat }, 400);
   if (body.website) {
     logEvent("honeypot", g.ctx, "subscribe");
-    return json({ error: "提交失敗" }, 400);
+    return json({ error: tx.submitFailed }, 400);
   }
   const email = String(body.email ?? "").trim().toLowerCase();
-  if (!EMAIL.test(email)) return json({ error: "Email 格式不正確" }, 400);
+  if (!EMAIL.test(email)) return json({ error: tx.invalidEmailAddress }, 400);
   const pow = await verifySolution(body.pow, "subscribe", Math.max(0, settings.security.minFillSec) * 1000);
   if (!pow.ok) {
     logEvent("pow", g.ctx, `subscribe ${pow.reason}`);
@@ -61,15 +62,15 @@ export async function POST(req: Request) {
   let row = existing;
   if (!existing) {
     row = await db.insert(subscribers).values({ email, emailHash: hash, status: "pending", token: randomToken(24), scope: JSON.stringify(scope), ipHash, createdAt: now }).returning().get();
-    await audit({ system: true, action: "subscriber.create", entityType: "subscriber", entityId: row.id, label: maskEmail(email), summary: "訪客訂閱（待確認）" });
+    await audit({ system: true, action: "subscriber.create", entityType: "subscriber", entityId: row.id, label: maskEmail(email), summary: tx.guestSubscriptionPendingConfirmation });
   } else if (existing.status === "confirmed") {
     // update the scope only after a new confirmation? keep it simple: scope changes need the link again
-    return json({ ok: true, message: "請到信箱點擊確認連結。" });
+    return json({ ok: true, message: tx.checkInboxClickConfirmation });
   } else {
     const resend = existing.status === "unsubscribed" || !existing.confirmSentAt || now - existing.confirmSentAt > 10 * 60_000;
-    if (!resend) return json({ ok: true, message: "請到信箱點擊確認連結。" });
+    if (!resend) return json({ ok: true, message: tx.checkInboxClickConfirmation });
     row = await db.update(subscribers).set({ status: "pending", token: randomToken(24), scope: JSON.stringify(scope), ipHash, confirmSentAt: null, unsubscribedAt: null }).where(eq(subscribers.id, existing.id)).returning().get();
-    if (existing.status === "unsubscribed") await audit({ system: true, action: "subscriber.resubscribe", entityType: "subscriber", entityId: existing.id, label: maskEmail(email), summary: "重新訂閱（待確認）" });
+    if (existing.status === "unsubscribed") await audit({ system: true, action: "subscriber.resubscribe", entityType: "subscriber", entityId: existing.id, label: maskEmail(email), summary: tx.resubscribePendingConfirmation });
   }
   // Send the confirmation now when the daily cap allows; otherwise the cron sends it later.
   const cfg = mailConfig(env)!;
@@ -85,5 +86,5 @@ export async function POST(req: Request) {
       })(),
     );
   }
-  return json({ ok: true, message: "請到信箱點擊確認連結。" });
+  return json({ ok: true, message: tx.checkInboxClickConfirmation });
 }

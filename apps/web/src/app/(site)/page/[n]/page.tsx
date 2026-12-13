@@ -1,8 +1,10 @@
+import { OG_LOCALE } from "@/i18n/locale";
+import tx from "@locale/app/(site)/page/[n]/page";
 import { LinkButton } from "@inkframe/ui";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PostRows, SiteHeader } from "@/components/site";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { getNavPagesCached, getSettingsCached, siteBaseUrl } from "@/server/cached";
 import { listPublishedPosts } from "@/server/queries";
 
@@ -22,13 +24,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const base = await siteBaseUrl();
   const page = Number(n);
   return {
-    title: page > 1 ? `${s.site.title} · 第 ${page} 頁` : { absolute: s.site.title },
+    title: page > 1 ? tx.page(s.site.title, page) : { absolute: s.site.title },
     description: s.site.description,
     alternates: {
       canonical: page > 1 ? `${base}/page/${page}` : `${base}/`,
       types: { "application/rss+xml": `${base}/rss.xml`, "application/atom+xml": `${base}/atom.xml`, "application/feed+json": `${base}/feed.json` },
     },
-    openGraph: { type: "website", title: s.site.title, description: s.site.description, url: `${base}/`, siteName: s.site.title, locale: "zh_TW" },
+    openGraph: { type: "website", title: s.site.title, description: s.site.description, url: `${base}/`, siteName: s.site.title, locale: OG_LOCALE },
     twitter: { card: "summary", title: s.site.title, description: s.site.description },
   };
 }

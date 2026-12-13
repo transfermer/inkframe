@@ -8,13 +8,19 @@ COPY packages/ui/package.json packages/ui/
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
+# UI language of this image, fixed at build time: en (default) or zh-Hant.
+#   docker build --build-arg INKFRAME_LOCALE=zh-Hant .
+ARG INKFRAME_LOCALE=en
 COPY . .
-ENV INKFRAME_TARGET=node NEXT_TELEMETRY_DISABLED=1
+ENV INKFRAME_TARGET=node NEXT_TELEMETRY_DISABLED=1 INKFRAME_LOCALE=${INKFRAME_LOCALE}
 RUN pnpm --filter @inkframe/web build
 
 FROM node:22-bookworm-slim AS run
 WORKDIR /app
-ENV NODE_ENV=production \
+ARG INKFRAME_LOCALE=en
+# Informational only at runtime: the language is compiled in (changing it needs a rebuild).
+ENV INKFRAME_LOCALE=${INKFRAME_LOCALE} \
+    NODE_ENV=production \
     INKFRAME_TARGET=node \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \

@@ -4,6 +4,7 @@
  * Worker request path, so the 10 ms CPU budget is spent only on a cheap re-sanitize.
  * No eval / new Function: MDX JSX is mapped to whitelisted hast elements.
  */
+import tx from "@locale/lib/mdx/compile";
 import type { Element, ElementContent, Root as HastRoot } from "hast";
 import type { Root as MdastRoot } from "mdast";
 import { sanitize } from "hast-util-sanitize";
@@ -141,7 +142,7 @@ function rehypeCodeBlocks() {
             type: "element", tagName: "div", properties: { className: ["h"] },
             children: [
               { type: "element", tagName: "span", properties: {}, children: [{ type: "text", value: title ? `${lang} · ${title}` : lang }] },
-              { type: "element", tagName: "span", properties: {}, children: [{ type: "text", value: `${text.split("\n").length} 行` }] },
+              { type: "element", tagName: "span", properties: {}, children: [{ type: "text", value: tx.lines(text.split("\n").length) }] },
             ],
           },
           out,

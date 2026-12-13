@@ -12,6 +12,7 @@
     "deploy:cf": "pnpm --filter @inkframe/web deploy:cf",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
+    "i18n:check": "node scripts/i18n-check.mjs",
     "db:generate": "pnpm --filter @inkframe/web db:generate",
     "db:migrate:local": "pnpm --filter @inkframe/web db:migrate:local",
     "seed": "pnpm --filter @inkframe/web seed"

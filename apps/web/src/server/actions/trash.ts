@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/trash";
 import { inArray } from "drizzle-orm";
 import { requirePermission, requireUser } from "../auth/session";
 import { audit } from "../audit";
@@ -24,19 +25,19 @@ export async function restoreTrashItems(ids: number[]) {
     const errors: string[] = [];
     for (const t of list) {
       if (!can(user.role, permFor(t.entityType)) && !(t.entityType === "post" && t.deletedBy === user.id && can(user.role, "post.delete.own"))) {
-        errors.push(`${t.label}：權限不足`);
+        errors.push(tx.permissionDenied(t.label));
         continue;
       }
       try {
         await restoreTrash(t.id);
         done++;
-        await audit({ action: `${t.entityType}.restore`, entityType: t.entityType, entityId: t.entityId, label: t.label, summary: "從回收桶還原" });
+        await audit({ action: `${t.entityType}.restore`, entityType: t.entityType, entityId: t.entityId, label: t.label, summary: tx.restoreFromTrash });
       } catch (e) {
-        if (e instanceof TrashError) errors.push(`${t.label}：${e.message}`);
+        if (e instanceof TrashError) errors.push(tx.text3(t.label, e.message));
         else throw e;
       }
     }
-    if (!done && errors.length) throw new UserError(errors.join("；"));
+    if (!done && errors.length) throw new UserError(errors.join(tx.text2));
     return { restored: done, errors };
   });
 }
@@ -50,9 +51,9 @@ export async function purgeTrashItems(ids: number[]) {
       if (!can(user.role, permFor(t.entityType))) continue;
       await purgeTrash(t.id);
       done++;
-      await audit({ action: `${t.entityType}.purge`, entityType: t.entityType, entityId: t.entityId, label: t.label, summary: `永久刪除（${TRASH_LABEL[t.entityType as TrashType] ?? t.entityType}）` });
+      await audit({ action: `${t.entityType}.purge`, entityType: t.entityType, entityId: t.entityId, label: t.label, summary: tx.deletePermanently2(TRASH_LABEL[t.entityType as TrashType] ?? t.entityType) });
     }
-    if (!done) throw new UserError("沒有可刪除的項目（權限不足？）");
+    if (!done) throw new UserError(tx.nothingDeletePermissionDenied);
     return { purged: done };
   });
 }
@@ -63,7 +64,7 @@ export async function emptyTrash() {
     const db = await getDb();
     const all = await db.select({ id: trash.id }).from(trash).limit(200).all();
     for (const r of all) await purgeTrash(r.id);
-    await audit({ action: "trash.purge", entityType: "trash", label: "清空回收桶", summary: `${all.length} 項` });
+    await audit({ action: "trash.purge", entityType: "trash", label: tx.emptyTrash, summary: tx.items(all.length) });
     return { purged: all.length };
   });
 }

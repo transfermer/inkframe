@@ -1,3 +1,4 @@
+import tx from "@locale/server/github-sync";
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, getEnv } from "./db";
@@ -49,7 +50,7 @@ export function parseRepo(j: Record<string, unknown>): RepoData {
 type One = { status: "changed" | "same" | "not_modified" | "error" | "rate"; error?: string };
 
 export async function syncWork(w: Work, env: Awaited<ReturnType<typeof getEnv>>): Promise<One> {
-  if (!w.repo || !REPO_RE.test(w.repo)) return { status: "error", error: "repo 格式不正確" };
+  if (!w.repo || !REPO_RE.test(w.repo)) return { status: "error", error: tx.invalidRepoFormat };
   const db = await getDb();
   const base = (env.GITHUB_API_BASE || "https://api.github.com").replace(/\/$/, "");
   const headers: Record<string, string> = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "INKFRAME-works-sync" };
@@ -60,7 +61,7 @@ export async function syncWork(w: Work, env: Awaited<ReturnType<typeof getEnv>>)
   try {
     res = await outbound(`${base}/repos/${w.repo}`, { headers, timeoutMs: 8000 }, env);
   } catch (e) {
-    const msg = e instanceof Error ? e.message.slice(0, 120) : "連線失敗";
+    const msg = e instanceof Error ? e.message.slice(0, 120) : tx.connectionFailed;
     await db.update(works).set({ repoSyncedAt: now, repoError: msg }).where(eq(works.id, w.id));
     return { status: "error", error: msg };
   }
@@ -76,7 +77,7 @@ export async function syncWork(w: Work, env: Awaited<ReturnType<typeof getEnv>>)
     return { status: "not_modified" };
   }
   if (!res.ok) {
-    const msg = res.status === 404 ? "找不到 repo（私有或已刪除？）" : `GitHub HTTP ${res.status}`;
+    const msg = res.status === 404 ? tx.repoNotFoundPrivate : `GitHub HTTP ${res.status}`;
     await db.update(works).set({ repoSyncedAt: now, repoError: msg }).where(eq(works.id, w.id));
     return { status: "error", error: msg };
   }

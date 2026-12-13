@@ -1,3 +1,4 @@
+import tx from "@locale/app/(site)/links/[v]/page";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/site";
@@ -11,7 +12,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata(): Promise<Metadata> {
   const base = await siteBaseUrl();
-  return { title: "友鏈", alternates: { canonical: `${base}/links` } };
+  return { title: tx.links, alternates: { canonical: `${base}/links` } };
 }
 
 /** /links — ISR; regenerated only when a link is edited or a health check changes a visible status. */
@@ -25,8 +26,8 @@ export default async function LinksPage({ params }: { params: Promise<{ v: strin
       <main className="wrap">
         <header className="sec-h">
           <div className="idx mono">LINKS · {links.length}</div>
-          <h1>友鏈</h1>
-          <p className="muted">朋友們的網站。每小時自動檢查連線，長時間無法連線的網站會標示為「失聯」。</p>
+          <h1>{tx.links}</h1>
+          <p className="muted">{tx.friendsSitesConnectionsChecked}</p>
         </header>
         {groups.map((g) => (
           <section key={g || "_"} className="links-sec">
@@ -38,14 +39,14 @@ export default async function LinksPage({ params }: { params: Promise<{ v: strin
                   <div>
                     <b>{l.name}</b>
                     {l.description ? <p>{l.description}</p> : null}
-                    {l.status === "down" ? <span className="mono muted link-down">失聯</span> : null}
+                    {l.status === "down" ? <span className="mono muted link-down">{tx.down}</span> : null}
                   </div>
                 </a>
               ))}
             </div>
           </section>
         ))}
-        {!links.length ? <div className="empty">還沒有友鏈。</div> : null}
+        {!links.length ? <div className="empty">{tx.noLinksYet}</div> : null}
       </main>
     </>
   );

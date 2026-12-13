@@ -1,0 +1,31 @@
+/** UI strings for src/components/admin/taxonomy-manager (English — the source of truth for the shape). */
+const en = {
+  failed: "Failed",
+  categoriesTree: "Categories (tree)",
+  name: "Name",
+  slug: "Slug",
+  posts: "Posts",
+  edit: "Edit",
+  delete: "Delete",
+  deleteCategoryItsPosts: (a: unknown) => `Delete category “${a}”? Its posts become uncategorised (restorable from the trash).`,
+  noCategoriesYet: "No categories yet",
+  edit2: (a: unknown) => `Edit: ${a}`,
+  newCategory: "New category",
+  slugUrl: "Slug (URL)",
+  leaveEmptyGenerate: "Leave empty to generate",
+  parentCategory: "Parent category",
+  noneTopLevel: "(none, top level)",
+  description: "Description",
+  order: "Order",
+  save: "Save",
+  cancel: "Cancel",
+  tags: "Tags",
+  newTagName: "New tag name",
+  add: "+ Add",
+  rename: "Rename",
+  renameTag: "Rename tag",
+  deleteTagRestorableFrom: (a: unknown) => `Delete tag “${a}”? (restorable from the trash)`,
+  noTagsYet: "No tags yet",
+};
+
+export default en;

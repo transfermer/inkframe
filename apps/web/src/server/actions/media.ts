@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/media";
 import { desc, eq } from "drizzle-orm";
 import { can } from "@/lib/rbac";
 import { shortId } from "../auth/crypto";
@@ -45,10 +46,10 @@ export async function uploadMedia(form: FormData) {
     const user = await requirePermission("media.upload");
     const meta = JSON.parse(String(form.get("meta") ?? "{}")) as MediaMeta;
     const files = form.getAll("variant").filter((f): f is File => typeof f === "object" && "arrayBuffer" in f);
-    if (!files.length || files.length > 4 || files.length !== meta.widths?.length) throw new UserError("上傳資料不完整");
+    if (!files.length || files.length > 4 || files.length !== meta.widths?.length) throw new UserError(tx.incompleteUploadData);
     const mime = files[0].type || meta.mime;
-    if (!ALLOWED.has(mime)) throw new UserError("不支援的檔案格式");
-    if (mime === "image/svg+xml") throw new UserError("基於安全考量暫不接受 SVG");
+    if (!ALLOWED.has(mime)) throw new UserError(tx.unsupportedFileFormat);
+    if (mime === "image/svg+xml") throw new UserError(tx.svgNotAcceptedSecurity);
 
     const [settings, env] = await Promise.all([getSettings(), getEnv()]);
     const driver = resolveDriver(settings.storage, env);
@@ -62,12 +63,12 @@ export async function uploadMedia(form: FormData) {
     let url: string | undefined;
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
-      if (f.size > MAX_VARIANT_BYTES) throw new UserError("單一尺寸超過 4 MB，請先壓縮");
+      if (f.size > MAX_VARIANT_BYTES) throw new UserError(tx.singleSizeExceeds4);
       const w = Math.round(meta.widths[i]);
       const h = Math.round((meta.height / meta.width) * w);
       const key = `${prefix}/${sid}-${w}.${ext}`;
       const data = new Uint8Array(await f.arrayBuffer());
-      if (sniffImage(data) !== mime) throw new UserError("檔案內容與格式不符");
+      if (sniffImage(data) !== mime) throw new UserError(tx.fileContentDoesntMatch);
       const res = await storage.put(key, data, mime);
       sizes[String(w)] = { key, w, h, bytes: f.size };
       if (w > largest.w) {
@@ -86,7 +87,7 @@ export async function uploadMedia(form: FormData) {
       })
       .returning()
       .get();
-    await audit({ action: "media.upload", entityType: "media", entityId: row.id, label: row.title ?? sid, summary: `${files.length} 個尺寸 · ${driver}` });
+    await audit({ action: "media.upload", entityType: "media", entityId: row.id, label: row.title ?? sid, summary: tx.sizes(files.length, driver) });
     return row as Media;
   });
 }
@@ -96,8 +97,8 @@ export async function updateMediaAlt(id: number, alt: string) {
     const user = await requirePermission("media.upload");
     const db = await getDb();
     const m = await db.select().from(media).where(eq(media.id, id)).get();
-    if (!m) throw new UserError("找不到媒體");
-    if (m.uploaderId !== user.id && !can(user.role, "media.manage.any")) throw new UserError("權限不足");
+    if (!m) throw new UserError(tx.mediaNotFound);
+    if (m.uploaderId !== user.id && !can(user.role, "media.manage.any")) throw new UserError(tx.permissionDenied);
     await db.update(media).set({ alt: alt.slice(0, 300) }).where(eq(media.id, id));
     await audit({ action: "media.update", entityType: "media", entityId: id, label: m.title ?? m.shortId, before: { alt: m.alt }, after: { alt: alt.slice(0, 300) } });
     return null;
@@ -109,8 +110,8 @@ export async function deleteMedia(id: number) {
     const user = await requirePermission("media.upload");
     const db = await getDb();
     const m = await db.select().from(media).where(eq(media.id, id)).get();
-    if (!m) throw new UserError("找不到媒體");
-    if (m.uploaderId !== user.id && !can(user.role, "media.manage.any")) throw new UserError("權限不足");
+    if (!m) throw new UserError(tx.mediaNotFound);
+    if (m.uploaderId !== user.id && !can(user.role, "media.manage.any")) throw new UserError(tx.permissionDenied);
     // Phase 3: → 回收桶. Stored variants stay until the bin item is purged.
     await trashMedia(id, user);
     await audit({ action: "media.trash", entityType: "media", entityId: id, label: m.title ?? m.shortId });

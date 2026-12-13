@@ -1,3 +1,4 @@
+import tx from "@locale/server/links";
 import "server-only";
 import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { audit } from "./audit";
@@ -41,14 +42,14 @@ export async function checkOne(url: string, timeoutMs: number, env: AppEnv): Pro
     code = await attempt("HEAD");
   } catch (e) {
     if (e instanceof OutboundError) return { ok: false, code: null, ms: 0, error: e.message };
-    error = e instanceof Error ? (e.name === "AbortError" ? "逾時" : e.message.slice(0, 120)) : "連線失敗";
+    error = e instanceof Error ? (e.name === "AbortError" ? tx.timedOut : e.message.slice(0, 120)) : tx.connectionFailed;
   }
   if (code === null || code >= 400) {
     try {
       code = await attempt("GET");
       error = null;
     } catch (e) {
-      error = e instanceof Error ? (e.name === "AbortError" ? "逾時" : e.message.slice(0, 120)) : "連線失敗";
+      error = e instanceof Error ? (e.name === "AbortError" ? tx.timedOut : e.message.slice(0, 120)) : tx.connectionFailed;
     }
   }
   const ok = code !== null && code < 400;
@@ -98,10 +99,10 @@ export async function runLinkChecks(settings: AllSettings, opts: { force?: boole
     if (!c.changed) continue;
     changed++;
     if (c.to === "down") {
-      for (const userId of admins) outgoing.push({ userId, kind: "link_down", title: `友鏈「${l.name}」失聯`, body: `連續 ${s.failThreshold} 次檢查失敗：${results[i].error ?? ""}`, link: "/admin/links" });
+      for (const userId of admins) outgoing.push({ userId, kind: "link_down", title: tx.linkDown(l.name), body: tx.consecutiveChecksFailed(s.failThreshold, results[i].error ?? ""), link: "/admin/links" });
       await audit({ action: "link.status", entityType: "link", entityId: l.id, label: l.name, before: { status: c.from }, after: { status: c.to, error: results[i].error }, system: true });
     } else if (c.from === "down" && c.to === "ok") {
-      for (const userId of admins) outgoing.push({ userId, kind: "link_up", title: `友鏈「${l.name}」恢復連線`, body: `${results[i].code} · ${results[i].ms} ms`, link: "/admin/links" });
+      for (const userId of admins) outgoing.push({ userId, kind: "link_up", title: tx.linkBackUp(l.name), body: `${results[i].code} · ${results[i].ms} ms`, link: "/admin/links" });
       await audit({ action: "link.status", entityType: "link", entityId: l.id, label: l.name, before: { status: c.from }, after: { status: c.to }, system: true });
     }
   }

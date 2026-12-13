@@ -1,7 +1,8 @@
+import tx from "@locale/app/(site)/category/[slug]/page";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PostRows, SiteHeader } from "@/components/site";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { getNavPagesCached, getSettingsCached, siteBaseUrl } from "@/server/cached";
 import { getCategoryBySlug, listPublishedPosts } from "@/server/queries";
 
@@ -14,8 +15,8 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = decodeURIComponent((await params).slug);
   const [c, base] = await Promise.all([getCategoryBySlug(slug), siteBaseUrl()]);
-  if (!c) return { title: "找不到分類" };
-  return { title: `${t.site.category}：${c.name}`, description: c.description ?? undefined, alternates: { canonical: `${base}/category/${c.slug}`, types: { "application/rss+xml": `${base}/feed/category/${c.slug}/rss`, "application/feed+json": `${base}/feed/category/${c.slug}/json` } } };
+  if (!c) return { title: tx.categoryNotFound };
+  return { title: tx.text(t.site.category, c.name), description: c.description ?? undefined, alternates: { canonical: `${base}/category/${c.slug}`, types: { "application/rss+xml": `${base}/feed/category/${c.slug}/rss`, "application/feed+json": `${base}/feed/category/${c.slug}/json` } } };
 }
 
 export default async function CategoryPage({ params }: Props) {

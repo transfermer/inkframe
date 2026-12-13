@@ -1,7 +1,8 @@
+import tx from "@locale/app/admin/comments/page";
 import { and, desc, eq, inArray, like, ne, or, sql, type SQL } from "drizzle-orm";
 import { CommentsManager, type AdminComment } from "@/components/admin/comments-manager";
 import { Top } from "@/components/admin/top";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
@@ -13,7 +14,7 @@ const STATUSES = ["pending", "approved", "spam", "all"] as const;
 
 export default async function CommentsPage({ searchParams }: { searchParams: SP }) {
   const user = await requireUserPage();
-  if (!can(user.role, "comments.moderate")) return <div className="adm-body"><div className="err">權限不足。</div></div>;
+  if (!can(user.role, "comments.moderate")) return <div className="adm-body"><div className="err">{tx.permissionDenied}</div></div>;
   const sp = await searchParams;
   const status = (STATUSES as readonly string[]).includes(sp.status ?? "") ? (sp.status as (typeof STATUSES)[number]) : "pending";
   const page = Math.max(1, Number(sp.page) || 1);
@@ -56,7 +57,7 @@ export default async function CommentsPage({ searchParams }: { searchParams: SP 
     trusted: (r.userId && trusted.has(`u:${r.userId}`)) || (r.emailHash && trusted.has(`e:${r.emailHash}`)) ? true : false,
   }));
   const c = counts ?? { pending: 0, approved: 0, spam: 0 };
-  const label = { pending: `待審核 ${c.pending}`, approved: `已核准 ${c.approved}`, spam: `垃圾 ${c.spam}`, all: "全部" };
+  const label = { pending: tx.pending(c.pending), approved: tx.approved(c.approved), spam: tx.spam(c.spam), all: tx.all };
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ status, q: sp.q, ...patch })) if (v) p.set(k, v);
@@ -75,15 +76,15 @@ export default async function CommentsPage({ searchParams }: { searchParams: SP 
           </div>
           <form method="get" className="filters" style={{ margin: 0 }}>
             <input type="hidden" name="status" value={status} />
-            <input className="input" name="q" placeholder="搜尋內容、暱稱、IP" defaultValue={sp.q ?? ""} style={{ width: 220 }} />
-            <button className="btn sm" type="submit">篩選</button>
+            <input className="input" name="q" placeholder={tx.searchContentNameIp} defaultValue={sp.q ?? ""} style={{ width: 220 }} />
+            <button className="btn sm" type="submit">{tx.filter}</button>
           </form>
-          <span className="mono muted" style={{ marginLeft: "auto" }}>審核模式：{{ all: "全部審核", known: "曾通過者免審", none: "僅過濾垃圾" }[settings.comments.moderation]}{settings.comments.enabled ? "" : " · 全站已關閉留言"}</span>
+          <span className="mono muted" style={{ marginLeft: "auto" }}>{tx.moderationMode}{{ all: tx.moderateAll, known: tx.skipPreviouslyApprovedAuthors, none: tx.filterSpamOnly }[settings.comments.moderation]}{settings.comments.enabled ? "" : tx.commentsClosedSiteWide}</span>
         </div>
         <CommentsManager rows={list} tz={settings.site.timezone} canBan={can(user.role, "security.manage")} />
         <div className="pager mono">
-          {page > 1 ? <a href={qs({ page: String(page - 1) })}>← 上一頁</a> : <span />}
-          {rows.length === 50 ? <a href={qs({ page: String(page + 1) })}>下一頁 →</a> : <span />}
+          {page > 1 ? <a href={qs({ page: String(page - 1) })}>{tx.previous}</a> : <span />}
+          {rows.length === 50 ? <a href={qs({ page: String(page + 1) })}>{tx.next}</a> : <span />}
         </div>
       </div>
     </>

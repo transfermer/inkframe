@@ -1,0 +1,40 @@
+/** UI strings for src/components/admin/comments-manager (Traditional Chinese). Must match the English file key for key. */
+import type en from "../../../en/components/admin/comments-manager";
+
+const zh: typeof en = {
+  pending2: "待審核",
+  approved2: "已核准",
+  spam2: "垃圾",
+  deleted: "已刪除",
+  failed: "失敗",
+  deleteCommentsCommentsWithout: (a: unknown) => `刪除 ${a} 則留言？沒有回覆的留言會移至回收桶。`,
+  processedComments: (a: unknown) => `已處理 ${a} 則留言`,
+  selected: "已選",
+  approve: "核准",
+  markSpam: "標為垃圾",
+  delete: "刪除",
+  selectAll: "全選",
+  author: "作者",
+  comment: "留言",
+  post: "文章",
+  status: "狀態",
+  select: (a: unknown) => `選取 #${a}`,
+  author2: "站長",
+  trust: "信任",
+  guest: (a: unknown) => `訪客 · ${a}`,
+  guest2: "訪客",
+  reply: "回覆",
+  markedSpam: "已標為垃圾",
+  returnPending: "退回待審",
+  returnedPending: "已退回待審",
+  deleteComment: "刪除此留言？",
+  trustAuthor: "信任作者",
+  authorTrustedFutureComments: "已信任此作者，之後的留言自動核准",
+  banIp: "封鎖 IP",
+  banReason: (a: unknown) => `封鎖 ${a}，原因：`,
+  spamComments: "垃圾留言",
+  banned30Days: (a: unknown) => `已封鎖 ${a}（30 天）`,
+  noComments: "沒有留言",
+};
+
+export default zh;

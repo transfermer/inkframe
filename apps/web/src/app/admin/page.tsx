@@ -1,8 +1,9 @@
+import tx from "@locale/app/admin/page";
 import { Dot, LinkButton, Stat } from "@inkframe/ui";
 import { desc, eq, isNull, sql } from "drizzle-orm";
 import { Top } from "@/components/admin/top";
 import { RevalidateButton } from "@/components/admin/revalidate-button";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { fmtDate } from "@/lib/format";
 import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
@@ -33,16 +34,16 @@ export default async function Dashboard() {
         <LinkButton primary href="/admin/posts/new">{t.admin.actions.newPost}</LinkButton>
       </Top>
       <div className="adm-body">
-        <h1>早安，{user.name}。</h1>
+        <h1>{tx.goodMorning(user.name)}</h1>
         <div className="stats">
-          <Stat value={s.published} label="已發布文章" />
-          <Stat value={s.drafts} label="草稿" />
-          <Stat value={s.scheduled} label="排程中" />
-          <Stat value={s.users} label="使用者" />
+          <Stat value={s.published} label={tx.publishedPosts} />
+          <Stat value={s.drafts} label={tx.drafts} />
+          <Stat value={s.scheduled} label={tx.scheduled} />
+          <Stat value={s.users} label={tx.users} />
         </div>
         <div className="two">
           <section>
-            <h2>最近編輯</h2>
+            <h2>{tx.recentlyEdited}</h2>
             <table className="tbl">
               <tbody>
                 {recent.map((p) => (
@@ -51,19 +52,19 @@ export default async function Dashboard() {
                     <td className="mono">{fmtDate(p.updatedAt, "full", settings.site.timezone)}</td>
                   </tr>
                 ))}
-                {!recent.length ? <tr><td className="muted">還沒有文章</td></tr> : null}
+                {!recent.length ? <tr><td className="muted">{tx.noPostsYet}</td></tr> : null}
               </tbody>
             </table>
           </section>
           <section>
-            <h2>系統</h2>
+            <h2>{tx.system}</h2>
             <table className="tbl">
               <tbody>
-                <tr><td>執行平台</td><td className="mono">{platform.name === "cloudflare" ? "Cloudflare Workers" : "Node / Docker"}</td></tr>
-                <tr><td>媒體儲存</td><td className="mono">{driver}</td></tr>
-                <tr><td>網站網址</td><td className="mono">{settings.site.url || env.SITE_URL || "（未設定）"}</td></tr>
-                <tr><td>快取策略</td><td className="mono">ISR · 僅內容變更時重新生成</td></tr>
-                <tr><td>GitHub 登入</td><td className="mono">{env.GITHUB_CLIENT_ID ? "已設定" : "未設定"}</td></tr>
+                <tr><td>{tx.runtime}</td><td className="mono">{platform.name === "cloudflare" ? "Cloudflare Workers" : "Node / Docker"}</td></tr>
+                <tr><td>{tx.mediaStorage}</td><td className="mono">{driver}</td></tr>
+                <tr><td>{tx.siteUrl}</td><td className="mono">{settings.site.url || env.SITE_URL || tx.notSet}</td></tr>
+                <tr><td>{tx.cacheStrategy}</td><td className="mono">{tx.isrRegeneratedOnlyWhen}</td></tr>
+                <tr><td>{tx.githubSign}</td><td className="mono">{env.GITHUB_CLIENT_ID ? tx.configured : tx.notConfigured}</td></tr>
               </tbody>
             </table>
           </section>

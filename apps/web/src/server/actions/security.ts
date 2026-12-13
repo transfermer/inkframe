@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/security";
 import { eq } from "drizzle-orm";
 import { normalizeBanValue } from "@/lib/ip";
 import { requirePermission } from "../auth/session";
@@ -20,7 +21,7 @@ export async function addBan(input: { value: string; reason?: string; hours?: nu
   return act(async () => {
     const me = await requirePermission("security.manage");
     const v = normalizeBanValue(input.value);
-    if (!v) throw new UserError("IP 或 CIDR 格式不正確");
+    if (!v) throw new UserError(tx.invalidIpCidr);
     const db = await getDb();
     const expiresAt = input.hours ? Date.now() + Math.min(24 * 365 * 10, Math.max(0.1, input.hours)) * 3_600_000 : null;
     await db
@@ -50,16 +51,16 @@ export type RuleInput = { field: "ua" | "path" | "country" | "ip"; op: "contains
 export async function addRule(input: RuleInput) {
   return act(async () => {
     await requirePermission("security.manage");
-    if (!["ua", "path", "country", "ip"].includes(input.field)) throw new UserError("欄位不正確");
-    if (!["contains", "equals", "prefix", "regex"].includes(input.op)) throw new UserError("比對方式不正確");
-    if (!["block", "challenge"].includes(input.action)) throw new UserError("動作不正確");
+    if (!["ua", "path", "country", "ip"].includes(input.field)) throw new UserError(tx.invalidField);
+    if (!["contains", "equals", "prefix", "regex"].includes(input.op)) throw new UserError(tx.invalidMatchType);
+    if (!["block", "challenge"].includes(input.action)) throw new UserError(tx.invalidAction);
     const value = input.value.trim().slice(0, 200);
-    if (!value) throw new UserError("請輸入比對值");
+    if (!value) throw new UserError(tx.pleaseEnterMatchValue);
     if (input.op === "regex") {
       try {
         new RegExp(value);
       } catch {
-        throw new UserError("正規表示式無效");
+        throw new UserError(tx.invalidRegularExpression);
       }
     }
     const db = await getDb();
@@ -116,7 +117,7 @@ export async function saveSecuritySettings(input: { security: AllSettings["secur
         try {
           new RegExp(k.slice(1, -1));
         } catch {
-          throw new UserError(`關鍵字正規表示式無效：${k}`);
+          throw new UserError(tx.invalidKeywordRegularExpression(k));
         }
       }
     }
@@ -128,7 +129,7 @@ export async function saveSecuritySettings(input: { security: AllSettings["secur
     const before = prev.comments;
     await saveSettings("security", clean);
     await saveSettings("comments", comments);
-    await audit({ action: "security.update", entityType: "security", label: "安全與留言設定", before: { ...prev.security, comments: prev.comments }, after: { ...clean, comments } });
+    await audit({ action: "security.update", entityType: "security", label: tx.securityCommentSettings, before: { ...prev.security, comments: prev.comments }, after: { ...clean, comments } });
     invalidateSecurity();
     // the site-wide comment switch is baked into static post pages
     if (before.enabled !== comments.enabled) revalidateContent();
@@ -141,7 +142,7 @@ export async function clearEvents() {
     await requirePermission("security.manage");
     const db = await getDb();
     await db.delete(securityEvents);
-    await audit({ action: "security.clear", entityType: "security", label: "清除事件紀錄" });
+    await audit({ action: "security.clear", entityType: "security", label: tx.clearEventLog });
     return null;
   });
 }
@@ -150,7 +151,7 @@ export async function runCleanup() {
   return act(async () => {
     await requirePermission("security.manage");
     const r = await securityCleanup();
-    await audit({ action: "security.cleanup", entityType: "security", label: "手動清理" });
+    await audit({ action: "security.cleanup", entityType: "security", label: tx.manualCleanup });
     return r;
   });
 }

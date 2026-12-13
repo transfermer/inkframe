@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/auth";
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -28,7 +29,7 @@ const CHALLENGE_TTL = 5 * 60_000;
 async function limitOrThrow(bucket: string, limit: number, windowSec: number) {
   const { ip } = await requestMeta();
   const r = await rateLimit(`${bucket}:${ip}`, limit, windowSec);
-  if (!r.ok) throw new UserError(`嘗試次數過多，請 ${Math.ceil(r.retryAfter / 60)} 分鐘後再試`);
+  if (!r.ok) throw new UserError(tx.tooManyAttemptsTry(Math.ceil(r.retryAfter / 60)));
 }
 
 async function rp() {
@@ -52,11 +53,11 @@ async function takeChallenge(kind: "register" | "login") {
   const jar = await cookies();
   const id = jar.get(CHALLENGE_COOKIE)?.value;
   jar.delete(CHALLENGE_COOKIE);
-  if (!id) throw new UserError("驗證逾時，請重試");
+  if (!id) throw new UserError(tx.verificationTimedOutPlease);
   const db = await getDb();
   const row = await db.select().from(authChallenges).where(eq(authChallenges.id, id)).get();
   await db.delete(authChallenges).where(eq(authChallenges.id, id));
-  if (!row || row.kind !== kind || row.expiresAt < Date.now()) throw new UserError("驗證逾時，請重試");
+  if (!row || row.kind !== kind || row.expiresAt < Date.now()) throw new UserError(tx.verificationTimedOutPlease);
   return row;
 }
 
@@ -67,13 +68,13 @@ export async function setupAdmin(_prev: unknown, form: FormData) {
   const res = await act(async () => {
     await limitOrThrow("setup", 5, 15 * 60);
     const env = await getEnv();
-    if (!env.SETUP_TOKEN || env.SETUP_TOKEN.length < 12) throw new UserError("伺服器尚未設定 SETUP_TOKEN（至少 12 字元）");
-    if (await hasAnyUser()) throw new UserError("系統已完成初始化");
+    if (!env.SETUP_TOKEN || env.SETUP_TOKEN.length < 12) throw new UserError(tx.setupTokenNotConfigured);
+    if (await hasAnyUser()) throw new UserError(tx.setupHasAlreadyBeen);
     const token = String(form.get("token") ?? "");
-    if (!safeEqual(token, env.SETUP_TOKEN)) throw new UserError("SETUP_TOKEN 不正確");
+    if (!safeEqual(token, env.SETUP_TOKEN)) throw new UserError(tx.incorrectSetupToken);
     const name = String(form.get("name") ?? "").trim().slice(0, 60) || "Admin";
     const githubLogin = String(form.get("github") ?? "").trim().replace(/^@/, "").toLowerCase() || null;
-    if (githubLogin && !/^[a-z\d](?:[a-z\d-]{0,38})$/.test(githubLogin)) throw new UserError("GitHub 使用者名稱格式不正確");
+    if (githubLogin && !/^[a-z\d](?:[a-z\d-]{0,38})$/.test(githubLogin)) throw new UserError(tx.invalidGithubUsername);
     const db = await getDb();
     const id = `u_${shortId(12)}`;
     await db.insert(users).values({ id, name, githubLogin, role: "admin", status: "active", createdAt: Date.now() });
@@ -111,10 +112,10 @@ export async function passkeyRegisterVerify(response: RegistrationResponseJSON, 
   return act(async () => {
     const user = await requireUser();
     const chal = await takeChallenge("register");
-    if (chal.userId !== user.id) throw new UserError("驗證失敗");
+    if (chal.userId !== user.id) throw new UserError(tx.verificationFailed);
     const { rpID, origin } = await rp();
     const v = await verifyRegistrationResponse({ response, expectedChallenge: chal.challenge, expectedOrigin: origin, expectedRPID: rpID, requireUserVerification: false });
-    if (!v.verified) throw new UserError("通行金鑰驗證失敗");
+    if (!v.verified) throw new UserError(tx.passkeyVerificationFailed);
     const { credential, credentialDeviceType, credentialBackedUp } = v.registrationInfo;
     const db = await getDb();
     await db.insert(passkeys).values({
@@ -125,10 +126,10 @@ export async function passkeyRegisterVerify(response: RegistrationResponseJSON, 
       transports: JSON.stringify(credential.transports ?? []),
       deviceType: credentialDeviceType,
       backedUp: credentialBackedUp,
-      name: (name ?? "").slice(0, 60) || "通行金鑰",
+      name: (name ?? "").slice(0, 60) || tx.passkey,
       createdAt: Date.now(),
     });
-    await audit({ action: "passkey.add", entityType: "passkey", entityId: user.id, label: (name ?? "").slice(0, 60) || "通行金鑰" });
+    await audit({ action: "passkey.add", entityType: "passkey", entityId: user.id, label: (name ?? "").slice(0, 60) || tx.passkey });
     return null;
   });
 }
@@ -149,7 +150,7 @@ export async function passkeyLoginVerify(response: AuthenticationResponseJSON) {
     const chal = await takeChallenge("login");
     const db = await getDb();
     const pk = await db.select().from(passkeys).where(eq(passkeys.id, response.id)).get();
-    if (!pk) throw new UserError("找不到此通行金鑰");
+    if (!pk) throw new UserError(tx.passkeyNotFound);
     const { rpID, origin } = await rp();
     const v = await verifyAuthenticationResponse({
       response,
@@ -159,12 +160,12 @@ export async function passkeyLoginVerify(response: AuthenticationResponseJSON) {
       credential: { id: pk.id, publicKey: isoBase64URL.toBuffer(pk.publicKey), counter: pk.counter, transports: pk.transports ? JSON.parse(pk.transports) : undefined },
       requireUserVerification: false,
     });
-    if (!v.verified) throw new UserError("驗證失敗");
+    if (!v.verified) throw new UserError(tx.verificationFailed);
     const u = await db.select().from(users).where(eq(users.id, pk.userId)).get();
-    if (!u || u.status !== "active") throw new UserError("帳號已停用");
+    if (!u || u.status !== "active") throw new UserError(tx.accountDisabled2);
     await db.update(passkeys).set({ counter: v.authenticationInfo.newCounter, lastUsedAt: Date.now() }).where(eq(passkeys.id, pk.id));
     await createSession(u.id, "passkey");
-    await audit({ action: "user.login", entityType: "session", entityId: u.id, label: u.name, summary: "通行金鑰登入", actor: { id: u.id, name: u.name } });
+    await audit({ action: "user.login", entityType: "session", entityId: u.id, label: u.name, summary: tx.passkeySign, actor: { id: u.id, name: u.name } });
     return null;
   });
   return res;
@@ -176,7 +177,7 @@ export async function deletePasskey(id: string) {
     const db = await getDb();
     const mine = await db.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.userId, user.id)).all();
     const me = await db.select({ githubId: users.githubId }).from(users).where(eq(users.id, user.id)).get();
-    if (mine.length <= 1 && !me?.githubId) throw new UserError("這是你唯一的登入方式，請先綁定 GitHub 或新增另一把通行金鑰");
+    if (mine.length <= 1 && !me?.githubId) throw new UserError(tx.onlySignMethodLink);
     await db.delete(passkeys).where(and(eq(passkeys.id, id), eq(passkeys.userId, user.id)));
     await audit({ action: "passkey.remove", entityType: "passkey", entityId: user.id, label: id.slice(0, 16) });
     return null;

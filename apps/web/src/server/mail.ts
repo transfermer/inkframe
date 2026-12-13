@@ -1,3 +1,5 @@
+import { LANG_TAG } from "@/i18n/locale";
+import tx from "@locale/server/mail";
 import "server-only";
 import { and, asc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { getDb, getEnv } from "./db";
@@ -74,7 +76,7 @@ export async function sendMails(cfg: MailConfig, env: AppEnv, mails: OutMail[], 
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 function layout(site: string, body: string, footer: string) {
-  return `<!doctype html><html lang="zh-Hant"><body style="margin:0;background:#F2F1EC;font-family:Inter,'Noto Sans TC',system-ui,sans-serif;color:#111">
+  return `<!doctype html><html lang="${LANG_TAG}"><body style="margin:0;background:#F2F1EC;font-family:Inter,'Noto Sans TC',system-ui,sans-serif;color:#111">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border:2px solid #111;box-shadow:4px 4px 0 #111">
 <tr><td style="padding:18px 24px;border-bottom:2px solid #111;font-weight:900;font-size:18px;letter-spacing:-.01em">${esc(site)}<span style="color:#E4002B">.</span></td></tr>
@@ -99,9 +101,9 @@ export function confirmMail(site: string, base: string, s: Pick<Subscriber, "ema
   const url = `${base}/subscribe/confirm?t=${s.token}`;
   return {
     to: s.email,
-    subject: `請確認訂閱 ${site}`,
-    html: layout(site, `<p style="margin:0 0 16px">你（或某人）用這個信箱訂閱了 <b>${esc(site)}</b> 的新文章通知。</p><p style="margin:0 0 20px">${btn(url, "確認訂閱 →")}</p><p style="margin:0;color:#6B6B66;font-size:13px">如果不是你本人，忽略這封信即可，我們不會再寄任何信給你。</p>`, `連結：${esc(url)}`),
-    text: `你（或某人）用這個信箱訂閱了 ${site} 的新文章通知。\n\n確認訂閱：${url}\n\n如果不是你本人，忽略這封信即可。`,
+    subject: tx.pleaseConfirmSubscription(site),
+    html: layout(site, tx.pStyleMargin0(esc(site), btn(url, tx.confirmSubscription)), tx.link(esc(url))),
+    text: tx.someoneSubscribedAddressNew(site, url),
     headers: listHeaders(base, s.token),
   };
 }
@@ -112,8 +114,8 @@ export function postMail(site: string, base: string, p: { title: string; slug: s
   return {
     to: s.email,
     subject: `${p.title} — ${site}`,
-    html: layout(site, `<div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#6B6B66;margin-bottom:8px">新文章</div><h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;font-weight:900">${esc(p.title)}</h1>${p.excerpt ? `<p style="margin:0 0 20px">${esc(p.excerpt)}</p>` : ""}<p style="margin:0">${btn(url, "閱讀全文 →")}</p>`, `不想再收到？<a href="${esc(un)}" style="color:#111">取消訂閱</a>`),
-    text: `${p.title}\n\n${p.excerpt ?? ""}\n\n閱讀全文：${url}\n\n取消訂閱：${un}`,
+    html: layout(site, tx.divStyleFontFamily(esc(p.title), p.excerpt ? `<p style="margin:0 0 20px">${esc(p.excerpt)}</p>` : "", btn(url, tx.readMore)), tx.dontWantTheseEmails(esc(un))),
+    text: tx.readMoreUnsubscribe(p.title, p.excerpt ?? "", url, un),
     headers: listHeaders(base, s.token),
   };
 }
@@ -122,9 +124,9 @@ export function ownerCommentMail(site: string, base: string, to: string, items: 
   const list = items.slice(0, 10).map((i) => `<li style="margin-bottom:10px"><b>${esc(i.title)}</b>${i.body ? `<br><span style="color:#444">${esc(i.body.slice(0, 200))}</span>` : ""}</li>`).join("");
   return {
     to,
-    subject: `${site}：${items.length} 則留言待審核`,
-    html: layout(site, `<p style="margin:0 0 12px">有新的留言等待審核：</p><ul style="padding-left:18px;margin:0 0 20px">${list}</ul><p style="margin:0">${btn(`${base}/admin/comments?status=pending`, "前往審核 →")}</p>`, "此通知可在 後台 → 訂閱者 → 站長通知 關閉"),
-    text: `${items.length} 則留言待審核：\n${items.map((i) => `- ${i.title}`).join("\n")}\n\n${base}/admin/comments?status=pending`,
+    subject: tx.commentsAwaitingModeration(site, items.length),
+    html: layout(site, tx.pStyleMargin02(list, btn(`${base}/admin/comments?status=pending`, tx.moderate)), tx.turnOffAdminSubscribers),
+    text: tx.commentsAwaitingModerationAdmin(items.length, items.map((i) => `- ${i.title}`).join("\n"), base),
   };
 }
 
@@ -207,7 +209,7 @@ export async function runMailJobs(settings: AllSettings, opts: { maxCalls?: numb
       .where(eq(posts.id, c.postId))
       .get();
     if (!post || post.status !== "published" || post.visibility !== "public" || post.deletedAt) {
-      await db.update(mailCampaigns).set({ status: "cancelled", finishedAt: Date.now(), lastError: "文章已不公開" }).where(eq(mailCampaigns.id, c.id));
+      await db.update(mailCampaigns).set({ status: "cancelled", finishedAt: Date.now(), lastError: tx.postNoLongerPublic }).where(eq(mailCampaigns.id, c.id));
       continue;
     }
     const postTagSlugs = (await db.select({ slug: tags.slug }).from(postTags).innerJoin(tags, eq(tags.id, postTags.tagId)).where(eq(postTags.postId, c.postId)).all()).map((t) => t.slug);

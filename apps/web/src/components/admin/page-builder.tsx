@@ -5,6 +5,8 @@
  * (ssr: false), so dnd-kit and this file never enter the Worker bundle; they ship as a
  * client chunk fetched only on /admin/pages/* for block pages.
  */
+import { LANG_TAG } from "@/i18n/locale";
+import tx from "@locale/components/admin/page-builder";
 import {
   closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors,
   type CollisionDetection, type DragEndEvent, type DragStartEvent,
@@ -14,7 +16,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Button, Dot } from "@inkframe/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BlocksView, type BlockData } from "@/components/blocks/view";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { embedSrc } from "@/lib/blocks/embed";
 import { BLOCK_META, BLOCK_TYPES, cloneBlock, newBlock, parseDoc, type Block, type BlocksDoc, type BlockType } from "@/lib/blocks/types";
 import { slugify } from "@/lib/slug";
@@ -42,7 +44,7 @@ const flashSet = (f: Flash | null) => {
   flashState = f;
   for (const fn of flashListeners) fn();
 };
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("zh-Hant", { hour: "2-digit", minute: "2-digit", hour12: false });
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString(LANG_TAG, { hour: "2-digit", minute: "2-digit", hour12: false });
 
 // ── tree helpers (immutable) ──────────────────────────────────────────────────
 
@@ -122,15 +124,15 @@ function summary(b: Block): string {
   switch (b.type) {
     case "hero": return b.props.title;
     case "richtext": return b.props.source.replace(/\s+/g, " ").slice(0, 60);
-    case "image": return b.props.alt || b.props.src || "（未選圖片）";
-    case "photos": return b.props.album ? `相簿 ${b.props.album}` : "全部相簿";
-    case "works": return `${b.props.limit} 個${b.props.featuredOnly ? "精選" : ""}作品`;
-    case "posts": return [b.props.category && `分類 ${b.props.category}`, b.props.tag && `#${b.props.tag}`, `${b.props.count} 篇`].filter(Boolean).join(" · ");
-    case "links": return b.props.group ? `分組 ${b.props.group}` : "全部友鏈";
+    case "image": return b.props.alt || b.props.src || tx.noImageSelected;
+    case "photos": return b.props.album ? tx.album(b.props.album) : tx.allAlbums;
+    case "works": return tx.worksCount(b.props.limit, b.props.featuredOnly ? tx.featured : "");
+    case "posts": return [b.props.category && tx.category(b.props.category), b.props.tag && `#${b.props.tag}`, tx.posts(b.props.count)].filter(Boolean).join(" · ");
+    case "links": return b.props.group ? tx.group(b.props.group) : tx.allLinks;
     case "cta": return `${b.props.title} → ${b.props.label}`;
-    case "columns": return `${b.props.count} 欄`;
-    case "spacer": return `${b.props.size}px${b.props.line ? " + 分隔線" : ""}`;
-    case "embed": return b.props.url || "（未設定網址）";
+    case "columns": return tx.columns(b.props.count);
+    case "spacer": return `${b.props.size}px${b.props.line ? tx.divider : ""}`;
+    case "embed": return b.props.url || tx.noUrlSet;
   }
 }
 
@@ -150,12 +152,12 @@ function SortableBlock(props: {
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }}
     >
       <div className="pb-bh" onClick={() => props.onSelect(open ? null : b.id)}>
-        <span className="pb-handle" {...attributes} {...listeners} aria-label={`拖曳排序：${BLOCK_META[b.type].label}`} onClick={(e) => e.stopPropagation()}>⠿</span>
+        <span className="pb-handle" {...attributes} {...listeners} aria-label={tx.dragReorder(BLOCK_META[b.type].label)} onClick={(e) => e.stopPropagation()}>⠿</span>
         <b>{BLOCK_META[b.type].label}<span className="muted" style={{ fontWeight: 400, marginLeft: 8 }}>{summary(b)}</span></b>
-        <button type="button" title="上移" aria-label="上移" onClick={(e) => { e.stopPropagation(); props.onMove(b.id, -1); }}>↑</button>
-        <button type="button" title="下移" aria-label="下移" onClick={(e) => { e.stopPropagation(); props.onMove(b.id, 1); }}>↓</button>
-        <button type="button" title="複製" aria-label="複製" onClick={(e) => { e.stopPropagation(); props.onDup(b.id); }}>⧉</button>
-        <button type="button" title="刪除" aria-label="刪除區塊" onClick={(e) => { e.stopPropagation(); props.onDel(b.id); }}>✕</button>
+        <button type="button" title={tx.moveUp} aria-label={tx.moveUp} onClick={(e) => { e.stopPropagation(); props.onMove(b.id, -1); }}>↑</button>
+        <button type="button" title={tx.moveDown} aria-label={tx.moveDown} onClick={(e) => { e.stopPropagation(); props.onMove(b.id, 1); }}>↓</button>
+        <button type="button" title={tx.duplicate} aria-label={tx.duplicate} onClick={(e) => { e.stopPropagation(); props.onDup(b.id); }}>⧉</button>
+        <button type="button" title={tx.delete} aria-label={tx.deleteBlock} onClick={(e) => { e.stopPropagation(); props.onDel(b.id); }}>✕</button>
       </div>
       {open ? <div className="pb-bb">{props.settings(b)}</div> : null}
       {props.children}
@@ -295,7 +297,7 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
     });
   const del = (bid: string) => {
     const b = findBlock(doc, bid);
-    if (b?.type === "columns" && b.columns?.some((c) => c.length) && !confirm("刪除多欄區塊會一併刪除欄內的區塊，確定？")) return;
+    if (b?.type === "columns" && b.columns?.some((c) => c.length) && !confirm(tx.deletingColumnsBlockAlso)) return;
     edit((d) => {
       const l = locate(d, bid);
       if (!l) return d;
@@ -320,7 +322,7 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
     if (!from) return;
     const moving = listOf(doc, from.container)[from.index];
     if (target.container !== ROOT && (moving.type === "columns" || target.container.startsWith(aid + ":"))) {
-      setMsg({ tone: "err", text: "多欄區塊不能放進欄內" });
+      setMsg({ tone: "err", text: tx.columnsBlockCantPlaced });
       return;
     }
     edit((d) => {
@@ -365,7 +367,7 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
         setSavedAt(r.data.updatedAt);
         setDirty(false);
         if (intent !== "autosave") {
-          setMsg({ tone: "ok", text: intent === "publish" ? `已發布 v${r.data.version}，頁面已重新生成。` : intent === "unpublish" ? "已轉為草稿。" : `已儲存 v${r.data.version}。` }, r.data.id);
+          setMsg({ tone: "ok", text: intent === "publish" ? tx.publishedVPageRegenerated(r.data.version) : intent === "unpublish" ? tx.switchedDraft : tx.savedV(r.data.version) }, r.data.id);
           const list = await getRevisions("page", r.data.id);
           if (list.ok) setRevs(list.data);
         }
@@ -391,14 +393,14 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
   }, [dirty]);
 
   async function restore(rev: Rev) {
-    if (!id || !confirm(`還原至 v${rev.version}？目前內容會保留為一個版本。`)) return;
+    if (!id || !confirm(tx.restoreVCurrentContent(rev.version))) return;
     const r = await restorePageRevision(rev.id);
     if (!r.ok) return setMsg({ tone: "err", text: r.error });
     setTitle(r.data.title);
     setDoc(parseDoc(r.data.source));
     setSelected(null);
     setDirty(false);
-    setMsg({ tone: "ok", text: `已還原至 v${rev.version}${status === "published" ? "，公開頁面已重新生成" : ""}。` });
+    setMsg({ tone: "ok", text: tx.restoredV(rev.version, status === "published" ? tx.publicPageRegenerated : "") });
     const list = await getRevisions("page", id);
     if (list.ok) setRevs(list.data);
   }
@@ -415,7 +417,7 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
         ) : (
           <span style={{ display: "flex", gap: 6 }}>
             <input className="input" type={opt.type ?? "text"} list={opt.list} {...common} />
-            {opt.pick ? <Button small type="button" onClick={async () => { const p = await pickImage(); if (p) setProps(b.id, { [k]: p.src, ...(b.type === "image" && !(b.props as { alt: string }).alt ? { alt: p.alt } : {}) }); }}>選</Button> : null}
+            {opt.pick ? <Button small type="button" onClick={async () => { const p = await pickImage(); if (p) setProps(b.id, { [k]: p.src, ...(b.type === "image" && !(b.props as { alt: string }).alt ? { alt: p.alt } : {}) }); }}>{tx.selected}</Button> : null}
           </span>
         )}
       </label>
@@ -437,41 +439,41 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
   const settings = (b: Block): ReactNode => {
     switch (b.type) {
       case "hero":
-        return [field(b, "kicker", "小標"), field(b, "title", "標題（可換行）", { textarea: true }), field(b, "subtitle", "副標", { textarea: true }), field(b, "image", "圖片（選填）", { pick: true, placeholder: "/m/… 或 https://" })];
+        return [field(b, "kicker", tx.eyebrow), field(b, "title", tx.titleLineBreaksAllowed, { textarea: true }), field(b, "subtitle", tx.subtitle, { textarea: true }), field(b, "image", tx.imageOptional, { pick: true, placeholder: tx.mHttps })];
       case "richtext":
-        return [field(b, "source", "內容（Markdown / MDX）", { textarea: true }), <p key="h" className="help" style={{ margin: 0 }}>支援 GFM 與 MDX 元件（如 <code>&lt;Note&gt;</code>）。在瀏覽器編譯，伺服器再淨化。</p>];
+        return [field(b, "source", tx.contentMarkdownMdx, { textarea: true }), <p key="h" className="help" style={{ margin: 0 }}>{tx.supportsGfmMdxComponents} <code>&lt;Note&gt;</code>{tx.compiledBrowserThenSanitised}</p>];
       case "image":
-        return [field(b, "src", "圖片", { pick: true, placeholder: "/m/… 或 https://" }), field(b, "alt", "替代文字（ALT）"), field(b, "caption", "說明"), field(b, "href", "連結（選填）"), select(b, "width", "寬度", [["wide", "寬"], ["full", "滿版"], ["narrow", "窄"]])];
+        return [field(b, "src", tx.image, { pick: true, placeholder: tx.mHttps }), field(b, "alt", tx.altText), field(b, "caption", tx.caption), field(b, "href", tx.linkOptional), select(b, "width", tx.width, [["wide", tx.wide], ["full", tx.fullWidth], ["narrow", tx.narrow]])];
       case "photos":
-        return [field(b, "title", "標題"), select(b, "album", "相簿", [["", "全部公開相簿"], ...options.albums.map((a) => [a.slug, a.title] as [string, string])]), field(b, "limit", "張數", { type: "number" })];
+        return [field(b, "title", tx.title), select(b, "album", tx.album2, [["", tx.allPublicAlbums], ...options.albums.map((a) => [a.slug, a.title] as [string, string])]), field(b, "limit", tx.photos, { type: "number" })];
       case "works":
-        return [field(b, "title", "標題"), field(b, "limit", "數量", { type: "number" }), check(b, "featuredOnly", "只顯示精選")];
+        return [field(b, "title", tx.title), field(b, "limit", tx.count, { type: "number" }), check(b, "featuredOnly", tx.featuredOnly)];
       case "posts":
         return [
-          field(b, "title", "標題"),
-          select(b, "category", "分類", [["", "不限"], ...options.categories.map((c) => [c.slug, c.name] as [string, string])]),
-          select(b, "tag", "標籤", [["", "不限"], ...options.tags.map((c) => [c.slug, c.name] as [string, string])]),
-          field(b, "count", "篇數", { type: "number" }),
+          field(b, "title", tx.title),
+          select(b, "category", tx.category2, [["", tx.any], ...options.categories.map((c) => [c.slug, c.name] as [string, string])]),
+          select(b, "tag", tx.tag, [["", tx.any], ...options.tags.map((c) => [c.slug, c.name] as [string, string])]),
+          field(b, "count", tx.posts2, { type: "number" }),
         ];
       case "links":
-        return [field(b, "title", "標題"), select(b, "group", "分組", [["", "全部"], ...options.groups.filter(Boolean).map((g) => [g, g] as [string, string])])];
+        return [field(b, "title", tx.title), select(b, "group", tx.group2, [["", tx.all], ...options.groups.filter(Boolean).map((g) => [g, g] as [string, string])])];
       case "cta":
-        return [field(b, "title", "標題"), field(b, "text", "說明", { textarea: true }), field(b, "label", "按鈕文字"), field(b, "href", "按鈕連結", { placeholder: "/about 或 https://" }), check(b, "dark", "深色")];
+        return [field(b, "title", tx.title), field(b, "text", tx.caption, { textarea: true }), field(b, "label", tx.buttonText), field(b, "href", tx.buttonLink, { placeholder: tx.aboutHttps }), check(b, "dark", tx.dark)];
       case "columns":
         return [
-          select(b, "count", "欄數", [["2", "2 欄"], ["3", "3 欄"]], true),
-          select(b, "ratio", "比例", [["equal", "等寬"], ["wide-left", "左寬"], ["wide-right", "右寬"]]),
-          <p key="h" className="help" style={{ margin: 0 }}>把區塊拖進下方的欄位；選取多欄區塊後點左側區塊會加進第 1 欄。</p>,
+          select(b, "count", tx.columns2, [["2", tx.n2Columns], ["3", tx.n3Columns]], true),
+          select(b, "ratio", tx.ratio, [["equal", tx.equal], ["wide-left", tx.leftWide], ["wide-right", tx.rightWide]]),
+          <p key="h" className="help" style={{ margin: 0 }}>{tx.dragBlocksIntoColumns}</p>,
         ];
       case "spacer":
-        return [field(b, "size", "高度（px）", { type: "number" }), check(b, "line", "顯示分隔線")];
+        return [field(b, "size", tx.heightPx, { type: "number" }), check(b, "line", tx.showDivider)];
       case "embed": {
         const ok = !b.props.url || !!embedSrc(b.props.url);
         return [
-          field(b, "url", "網址", { placeholder: "https://www.youtube.com/watch?v=…" }),
-          field(b, "title", "標題（無障礙用）"),
-          select(b, "ratio", "比例", [["16:9", "16:9"], ["4:3", "4:3"], ["1:1", "1:1"]]),
-          <p key="h" className={ok ? "help" : "err"} style={{ margin: 0 }}>{ok ? "白名單：YouTube（nocookie）、Vimeo、CodePen、Spotify、Figma。" : "不支援這個網址：只能嵌入 YouTube、Vimeo、CodePen、Spotify、Figma。"}</p>,
+          field(b, "url", tx.url, { placeholder: "https://www.youtube.com/watch?v=…" }),
+          field(b, "title", tx.titleAccessibility),
+          select(b, "ratio", tx.ratio, [["16:9", "16:9"], ["4:3", "4:3"], ["1:1", "1:1"]]),
+          <p key="h" className={ok ? "help" : "err"} style={{ margin: 0 }}>{ok ? tx.allowlistYoutubeNocookieVimeo : tx.urlNotSupportedOnly}</p>,
         ];
       }
     }
@@ -485,9 +487,9 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
             <div className="pb-cols" style={{ gridTemplateColumns: `repeat(${b.props.count}, minmax(0, 1fr))`, padding: 8 }}>
               {(b.columns ?? []).slice(0, b.props.count).map((col, ci) => (
                 <div className="pb-col" key={ci} data-col={`${b.id}:${ci}`}>
-                  <div className="mono muted">第 {ci + 1} 欄</div>
+                  <div className="mono muted">{tx.column(ci + 1)}</div>
                   {blockList(col, `${b.id}:${ci}`, true)}
-                  <DropZone container={`${b.id}:${ci}`} label="拖曳區塊到這一欄" />
+                  <DropZone container={`${b.id}:${ci}`} label={tx.dragBlocksIntoColumn} />
                 </div>
               ))}
             </div>
@@ -503,27 +505,27 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
     if (bad) setDoc((d) => ({ ...d, blocks: d.blocks.map((b) => (b.type === "columns" && (b.columns?.length ?? 0) < b.props.count ? ({ ...b, columns: [...(b.columns ?? []), ...Array.from({ length: b.props.count - (b.columns?.length ?? 0) }, () => [])] } as Block) : b)) }));
   }, [doc]);
 
-  const statusText = saving ? e.saving : dirty ? e.unsaved : savedAt ? `已儲存 ${hhmm(savedAt)}` : e.unsaved;
+  const statusText = saving ? e.saving : dirty ? e.unsaved : savedAt ? tx.saved(hhmm(savedAt)) : e.unsaved;
   const viewHref = status === "published" ? `/${slug}` : id ? `/admin/preview/page/${id}` : undefined;
   const sel = findBlock(doc, selected);
 
   return (
     <div className="pb-wrap">
       <div className="top">
-        <span className="crumb">{t.admin.nav.pages} / 區塊編輯器{id ? ` / #${id}` : " / 新增"}</span>
+        <span className="crumb">{t.admin.nav.pages} {tx.blockEditor}{id ? ` / #${id}` : tx.new}</span>
         <div className="acts">
           <span className="status"><Dot tone={status === "published" ? "on" : "off"} />{t.admin.status[status]} · {statusText}</span>
-          {viewHref ? <a className="btn" href={viewHref} target="_blank" rel="noreferrer">{status === "published" ? "前台 ↗" : t.admin.actions.preview}</a> : null}
+          {viewHref ? <a className="btn" href={viewHref} target="_blank" rel="noreferrer">{status === "published" ? tx.site : t.admin.actions.preview}</a> : null}
           <Button disabled={saving} onClick={() => doSave("save")}>{t.admin.actions.save}</Button>
           <Button primary disabled={saving} onClick={() => doSave("publish")}>{status === "published" ? t.admin.actions.update : t.admin.actions.publish}</Button>
         </div>
       </div>
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragLabel(null)}>
         <div className="pb">
-          <aside className="pb-pal" aria-label="區塊">
-            <div className="mono muted">新增區塊 · 點擊或拖曳</div>
+          <aside className="pb-pal" aria-label={tx.blocks}>
+            <div className="mono muted">{tx.addBlockClickDrag}</div>
             {BLOCK_TYPES.map((type) => <PaletteItem key={type} type={type} onAdd={() => insert(type)} />)}
-            <div className="mono muted" style={{ marginTop: 16 }}>頁面設定</div>
+            <div className="mono muted" style={{ marginTop: 16 }}>{tx.pageSettings}</div>
             <label className="fld v"><span>{e.url}</span><input name="page-slug" value={slug} onChange={(ev) => { setSlug(ev.target.value); setSlugTouched(true); setDirty(true); }} /></label>
             <label className="fld v">
               <span>{e.visibility}</span>
@@ -531,31 +533,31 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
                 {(["public", "unlisted", "private"] as const).map((v) => <option key={v} value={v}>{t.admin.visibility[v]}</option>)}
               </select>
             </label>
-            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}><input type="checkbox" checked={showInNav} onChange={(ev) => { setShowInNav(ev.target.checked); setDirty(true); }} /> 顯示在導覽列 <input type="number" className="input" style={{ width: 56, padding: "2px 4px" }} value={navOrder} onChange={(ev) => { setNavOrder(Number(ev.target.value)); setDirty(true); }} aria-label="排序" /></label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}><input type="checkbox" checked={showInNav} onChange={(ev) => { setShowInNav(ev.target.checked); setDirty(true); }} /> {tx.showNavigation} <input type="number" className="input" style={{ width: 56, padding: "2px 4px" }} value={navOrder} onChange={(ev) => { setNavOrder(Number(ev.target.value)); setDirty(true); }} aria-label={tx.order} /></label>
             <label className="fld v"><span>{e.metaTitle}</span><input value={seoTitle} placeholder={title} onChange={(ev) => { setSeoTitle(ev.target.value); setDirty(true); }} /></label>
             <label className="fld v"><span>{e.metaDescription}</span><textarea rows={3} value={seoDescription} onChange={(ev) => { setSeoDescription(ev.target.value); setDirty(true); }} /></label>
             <label className="fld v"><span>{e.excerpt}</span><textarea rows={2} value={excerpt} onChange={(ev) => { setExcerpt(ev.target.value); setDirty(true); }} /></label>
-            <label className="fld v"><span>{e.ogImage}</span><input value={ogImage} placeholder="媒體短碼或網址" onChange={(ev) => { setOgImage(ev.target.value); setDirty(true); }} /></label>
+            <label className="fld v"><span>{e.ogImage}</span><input value={ogImage} placeholder={tx.mediaShortCodeUrl} onChange={(ev) => { setOgImage(ev.target.value); setDirty(true); }} /></label>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {status !== "draft" ? <Button small ghost disabled={saving} onClick={() => doSave("unpublish")}>{t.admin.actions.unpublish}</Button> : null}
               {id ? (
                 <Button small ghost onClick={async () => {
-                  if (!confirm("移至回收桶？可在「回收桶」還原或永久刪除。")) return;
+                  if (!confirm(tx.moveTrashRestoreDelete)) return;
                   const r = await deletePage(id);
                   if (r.ok) window.location.href = "/admin/pages";
                   else setMsg({ tone: "err", text: r.error });
                 }}>{t.admin.actions.delete}</Button>
               ) : null}
             </div>
-            <div className="mono muted" style={{ marginTop: 16 }}>版本</div>
+            <div className="mono muted" style={{ marginTop: 16 }}>{tx.revisions}</div>
             <div className="pb-revs">
               {revs.length ? revs.slice(0, 12).map((r, i) => (
                 <div className="ver" key={r.id}>
-                  <span>v{r.version} · {i === 0 ? e.current : r.note || { manual: "手動儲存", autosave: "自動儲存", publish: "發布", restore: "還原" }[r.kind] || r.kind}</span>
-                  {i > 0 ? <button type="button" className="ver-restore" title={`一鍵還原至 v${r.version}`} aria-label={`還原至 v${r.version}`} onClick={() => void restore(r)}>↺</button> : null}
+                  <span>v{r.version} · {i === 0 ? e.current : r.note || { manual: tx.manualSave, autosave: tx.autosave, publish: tx.publish, restore: tx.restore }[r.kind] || r.kind}</span>
+                  {i > 0 ? <button type="button" className="ver-restore" title={tx.oneClickRestoreV(r.version)} aria-label={tx.restoreV(r.version)} onClick={() => void restore(r)}>↺</button> : null}
                   <span className="mono">{hhmm(r.createdAt)}</span>
                 </div>
-              )) : <p className="help">儲存後會在此建立版本。</p>}
+              )) : <p className="help">{tx.revisionsAppearHereAfter}</p>}
             </div>
           </aside>
 
@@ -564,18 +566,18 @@ export default function PageBuilder({ initial, revisions: initialRevs, options, 
               className="title pb-title"
               rows={1}
               value={title}
-              placeholder="頁面標題"
-              aria-label="頁面標題"
+              placeholder={tx.pageTitle}
+              aria-label={tx.pageTitle}
               onChange={(ev) => { setTitle(ev.target.value); if (!slugTouched) setSlug(slugify(ev.target.value)); setDirty(true); }}
             />
             {msg ? <div className={msg.tone === "err" ? "err" : "ok"} role="status">{msg.text}</div> : null}
             {blockList(doc.blocks, ROOT, false)}
-            <DropZone container={ROOT} label={doc.blocks.length ? "拖曳區塊到這裡（最後）" : "從左側點擊或拖曳區塊開始"} />
-            {sel ? <p className="help">已選取：{BLOCK_META[sel.type].label}。Esc 取消選取。</p> : null}
+            <DropZone container={ROOT} label={doc.blocks.length ? tx.dragBlocksHereEnd : tx.clickDragBlockFrom} />
+            {sel ? <p className="help">{tx.selectedPressEscDeselect(BLOCK_META[sel.type].label)}</p> : null}
           </div>
 
-          <div className="pb-prev" aria-label="即時預覽">
-            <div className="pb-prev-h mono">即時預覽 · 1280px 縮放</div>
+          <div className="pb-prev" aria-label={tx.livePreview}>
+            <div className="pb-prev-h mono">{tx.livePreviewScaledFrom}</div>
             <div className="pb-prev-in" data-testid="pb-preview">
               <BlocksView doc={previewDoc} data={data} tz={tz} preview />
             </div>

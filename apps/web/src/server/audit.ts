@@ -1,3 +1,4 @@
+import tx from "@locale/server/audit";
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getCurrentUser, requestMeta } from "./auth/session";
@@ -45,7 +46,7 @@ export function diffSnap(before: Snap, after: Snap, ignore: string[] = ["updated
     else if (BULKY.has(k)) {
       const la = a == null ? 0 : (typeof a === "string" ? a : JSON.stringify(a)).length;
       const lb = b == null ? 0 : (typeof b === "string" ? b : JSON.stringify(b)).length;
-      out[k] = [`(${la} 字元)`, `(${lb} 字元)`];
+      out[k] = [tx.chars(la), tx.chars(lb)];
     } else out[k] = [short(a), short(b)];
   }
   return out;
@@ -71,12 +72,12 @@ export async function audit(a: AuditInput) {
   try {
     const db = await getDb();
     let actorId: string | null = null;
-    let actorName: string | null = "系統";
+    let actorName: string | null = tx.system;
     let ipHash: string | null = null;
     if (!a.system) {
       const [u, meta] = await Promise.all([a.actor ? Promise.resolve(a.actor) : getCurrentUser().catch(() => null), requestMeta().catch(() => null)]);
       actorId = u?.id ?? null;
-      actorName = u?.name ?? "（未登入）";
+      actorName = u?.name ?? tx.signedOut;
       if (meta?.ip) ipHash = await hashIp(meta.ip).catch(() => null);
     }
     const diff = a.diff ?? (a.before !== undefined || a.after !== undefined ? diffSnap(a.before, a.after) : null);
@@ -106,14 +107,14 @@ export async function auditCleanup(days: number) {
 
 /** Labels for the 稽核日誌 page. */
 export const AUDIT_ENTITY: Record<string, string> = {
-  post: "文章", page: "頁面", category: "分類", tag: "標籤", media: "媒體", comment: "留言", user: "使用者",
-  session: "登入工作階段", passkey: "通行金鑰", settings: "設定", security: "安全", ban: "封鎖", waf: "WAF 規則",
-  trash: "回收桶", link: "友鏈", work: "作品", album: "相簿", subscriber: "訂閱者", site: "網站",
+  post: tx.post, page: tx.page, category: tx.category, tag: tx.tag, media: tx.media, comment: tx.comment, user: tx.user,
+  session: tx.session, passkey: tx.passkey, settings: tx.settings, security: tx.security, ban: tx.ban, waf: tx.wafRule,
+  trash: tx.trash, link: tx.link, work: tx.work, album: tx.album, subscriber: tx.subscriber, site: tx.site,
 };
 export const AUDIT_VERB: Record<string, string> = {
-  create: "新增", update: "更新", publish: "發布", unpublish: "取消發布", schedule: "排程", trash: "移至回收桶",
-  restore: "從回收桶還原", purge: "永久刪除", revision_restore: "還原版本", delete: "刪除", approve: "核准", spam: "標為垃圾",
-  pending: "退回待審", trust: "信任", untrust: "取消信任", invite: "邀請", role: "變更角色", status: "變更狀態",
-  revoke: "撤銷", upload: "上傳", bulk_status: "批次變更狀態", revalidate: "重新生成", clear: "清除", cleanup: "清理",
-  add: "新增", remove: "移除", confirm: "確認訂閱", campaign_cancel: "停止寄送",  unsubscribe: "取消訂閱", resubscribe: "重新訂閱", toggle: "切換", sync: "同步", check: "檢查", export: "匯出", login: "登入",
+  create: tx.create, update: tx.update, publish: tx.publish, unpublish: tx.unpublish, schedule: tx.schedule, trash: tx.moveTrash,
+  restore: tx.restoreFromTrash, purge: tx.deletePermanently, revision_restore: tx.restoreRevision, delete: tx.delete, approve: tx.approve, spam: tx.markSpam,
+  pending: tx.returnPending, trust: tx.trust, untrust: tx.untrust, invite: tx.invite, role: tx.changeRole, status: tx.changeStatus,
+  revoke: tx.revoke, upload: tx.upload, bulk_status: tx.bulkStatusChange, revalidate: tx.regenerate, clear: tx.clear, cleanup: tx.cleanUp,
+  add: tx.create, remove: tx.remove, confirm: tx.confirmSubscription, campaign_cancel: tx.stopSending,  unsubscribe: tx.unsubscribe, resubscribe: tx.resubscribe, toggle: tx.toggle, sync: tx.sync, check: tx.check, export: tx.export, login: tx.sign,
 };

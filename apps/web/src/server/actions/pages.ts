@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/pages";
 import { and, eq, ne } from "drizzle-orm";
 import { isValidSlug, slugify } from "@/lib/slug";
 import { requirePermission } from "../auth/session";
@@ -41,18 +42,18 @@ export async function savePage(input: PageInput) {
     else checkSource(input.source);
     const now = Date.now();
     const slug = slugify(input.slug || input.title);
-    if (!slug || !isValidSlug(slug) || RESERVED.has(slug)) throw new UserError("網址不可用（保留字或格式錯誤）");
+    if (!slug || !isValidSlug(slug) || RESERVED.has(slug)) throw new UserError(tx.urlNotAvailableReserved);
     const dup = await db
       .select({ id: pages.id })
       .from(pages)
       .where(input.id ? and(eq(pages.slug, slug), ne(pages.id, input.id)) : eq(pages.slug, slug))
       .get();
-    if (dup) throw new UserError("網址已被其他頁面使用");
+    if (dup) throw new UserError(tx.urlAlreadyUsedAnother);
     const hast = input.type === "blocks" ? null : prepareHast(input.hast);
     const existing = input.id ? await db.select().from(pages).where(eq(pages.id, input.id)).get() : undefined;
-    if (input.id && !existing) throw new UserError("找不到頁面");
-    if (existing?.deletedAt) throw new UserError("此頁面在回收桶中，請先還原");
-    if (existing && (existing.type === "blocks") !== (input.type === "blocks")) throw new UserError("區塊頁面與一般頁面不能互相轉換");
+    if (input.id && !existing) throw new UserError(tx.pageNotFound);
+    if (existing?.deletedAt) throw new UserError(tx.pageTrashRestoreFirst);
+    if (existing && (existing.type === "blocks") !== (input.type === "blocks")) throw new UserError(tx.blockPagesRegularPages);
 
     if (existing && existing.status !== "draft" && input.intent === "autosave") {
       const version = await writeRevision({ entityType: "page", entityId: existing.id, title: input.title, source: input.source, hast, kind: "autosave", authorId: user.id });
@@ -67,7 +68,7 @@ export async function savePage(input: PageInput) {
     } else if (input.intent === "unpublish") status = "draft";
 
     const values = {
-      title: input.title.trim().slice(0, 200) || "未命名頁面",
+      title: input.title.trim().slice(0, 200) || tx.untitledPage,
       slug,
       type: input.type,
       source: input.source,
@@ -112,9 +113,9 @@ export async function deletePage(id: number) {
     const user = await requirePermission("page.manage");
     const db = await getDb();
     const p = await db.select().from(pages).where(eq(pages.id, id)).get();
-    if (!p) throw new UserError("找不到頁面");
+    if (!p) throw new UserError(tx.pageNotFound);
     await trashPage(id, user);
-    await audit({ action: "page.trash", entityType: "page", entityId: id, label: p.title, summary: `原狀態 ${p.status}` });
+    await audit({ action: "page.trash", entityType: "page", entityId: id, label: p.title, summary: tx.previousStatus(p.status) });
     return null;
   });
 }
@@ -124,17 +125,17 @@ export async function restorePageRevision(revisionId: number) {
     const user = await requirePermission("page.manage");
     const db = await getDb();
     const r = await db.select().from(postRevisions).where(eq(postRevisions.id, revisionId)).get();
-    if (!r || r.entityType !== "page") throw new UserError("找不到版本");
+    if (!r || r.entityType !== "page") throw new UserError(tx.revisionNotFound);
     const p = await db.select().from(pages).where(eq(pages.id, r.entityId)).get();
-    if (!p) throw new UserError("找不到頁面");
-    if (p.deletedAt) throw new UserError("此頁面在回收桶中，請先還原");
+    if (!p) throw new UserError(tx.pageNotFound);
+    if (p.deletedAt) throw new UserError(tx.pageTrashRestoreFirst);
     await db.update(pages).set({ title: r.title, source: r.source, hast: r.hast, updatedAt: Date.now() }).where(eq(pages.id, p.id));
-    const version = await writeRevision({ entityType: "page", entityId: p.id, title: r.title, source: r.source, hast: r.hast, kind: "restore", authorId: user.id, note: `還原自 v${r.version}` });
+    const version = await writeRevision({ entityType: "page", entityId: p.id, title: r.title, source: r.source, hast: r.hast, kind: "restore", authorId: user.id, note: tx.restoredFromV(r.version) });
     if (p.status === "published") {
       revalidateContent([`/${p.slug}`]);
       await syncPageSearch(p.id);
     }
-    await audit({ action: "page.revision_restore", entityType: "page", entityId: p.id, label: r.title, summary: `還原自 v${r.version} → v${version}`, before: { title: p.title, source: p.source }, after: { title: r.title, source: r.source } });
+    await audit({ action: "page.revision_restore", entityType: "page", entityId: p.id, label: r.title, summary: tx.restoredFromVV(r.version, version), before: { title: p.title, source: p.source }, after: { title: r.title, source: r.source } });
     return { version, title: r.title, source: r.source };
   });
 }
@@ -143,7 +144,7 @@ export async function restorePageRevision(revisionId: number) {
 export async function previewBlocksData(source: string) {
   return act(async () => {
     await requirePermission("page.manage");
-    if (source.length > 1_600_000) throw new UserError("頁面內容過大");
+    if (source.length > 1_600_000) throw new UserError(tx.pageContentTooLarge);
     return loadBlocksData(parseDoc(source));
   });
 }

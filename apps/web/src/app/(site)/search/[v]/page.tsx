@@ -1,3 +1,4 @@
+import tx from "@locale/app/(site)/search/[v]/page";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SearchPageClient } from "@/components/search/page-client";
@@ -8,7 +9,7 @@ export const dynamicParams = true;
 export async function generateStaticParams() {
   return [];
 }
-export const metadata: Metadata = { title: "搜尋", robots: { index: false, follow: true } };
+export const metadata: Metadata = { title: tx.search, robots: { index: false, follow: true } };
 
 /** Static shell; the query (?q=) is read and executed in the browser. */
 export default async function SearchPage({ params }: { params: Promise<{ v: string }> }) {
@@ -20,8 +21,8 @@ export default async function SearchPage({ params }: { params: Promise<{ v: stri
       <main className="wrap">
         <header className="sec-h">
           <div className="idx mono">SEARCH</div>
-          <h1>搜尋</h1>
-          <p className="muted">全文索引在你的瀏覽器裡查詢；支援中文斷詞與程式碼關鍵字（C++、.NET、camelCase、snake_case、node.js）。</p>
+          <h1>{tx.search}</h1>
+          <p className="muted">{tx.fullTextIndexQueried}</p>
         </header>
         <SearchPageClient />
       </main>

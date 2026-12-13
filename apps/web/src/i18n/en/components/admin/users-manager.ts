@@ -1,0 +1,33 @@
+/** UI strings for src/components/admin/users-manager (English — the source of truth for the shape). */
+const en = {
+  allPermissionsIncludingUsers: "All permissions, including users, settings, security, backup/restore and diagnostics",
+  managesAllContentPosts: "Manages all content (posts, pages, media, links, works, albums), moderates comments, views analytics",
+  writesPublishesDeletesTheir: "Writes, publishes and deletes their own posts, uploads media",
+  writesDraftsTheirOwn: "Writes drafts of their own posts for an editor to publish",
+  commentersSignedGithubNo: "Commenters signed in with GitHub, no admin access",
+  failed: "Failed",
+  user: "User",
+  role: "Role",
+  status: "Status",
+  sign: "Sign-in",
+  you: " (you)",
+  active: "Active",
+  invited: "Invited",
+  disabled: "Disabled",
+  keysSessions: (a: unknown) => `keys · ${a} ${Number(a) === 1 ? "session" : "sessions"}`,
+  cancelInvite: "Cancel invite",
+  disableUserSignThem: "Disable this user and sign them out?",
+  signOutEverywhere: "Sign out everywhere",
+  inviteGithubUsername: "Invite by GitHub username",
+  githubUsername: "GitHub username",
+  theyBecomeActiveAfter: "They become active after signing in with GitHub, and can then add passkeys in “My account”.",
+  roles: "Roles",
+  text: ": ",
+  permissionsCheckedOneOne: "Permissions are checked one by one on the server (every Server Action and API); hidden buttons are only a UI hint. At least one active admin must remain.",
+  permissionMatrix: "Permission matrix",
+  permission: "Permission",
+  allowed: "Allowed",
+  notAllowed: "Not allowed",
+};
+
+export default en;

@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/admin/use-upload";
 import { useState } from "react";
 import { uploadMedia } from "@/server/actions/media";
 import type { Media } from "@/server/db/schema";
@@ -13,10 +14,10 @@ export function useUpload(onDone: (m: Media) => void, opts: { keepGps?: boolean 
     const { processImage, toUploadForm } = await import("@/lib/client/image");
     for (const f of Array.from(files)) {
       try {
-        setBusy(`壓縮中：${f.name}`);
+        setBusy(tx.compressing(f.name));
         const img = await processImage(f, { keepGps: opts.keepGps });
         const total = img.variants.reduce((n, v) => n + v.blob.size, 0);
-        setBusy(`上傳中：${f.name}（${img.variants.length} 種尺寸，${Math.round(total / 1024)} KB）`);
+        setBusy(tx.uploadingSizesKb(f.name, img.variants.length, Math.round(total / 1024)));
         const r = await uploadMedia(toUploadForm(f, img));
         if (!r.ok) {
           setError(r.error);
@@ -24,7 +25,7 @@ export function useUpload(onDone: (m: Media) => void, opts: { keepGps?: boolean 
         }
         onDone(r.data);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "上傳失敗");
+        setError(e instanceof Error ? e.message : tx.uploadFailed);
         break;
       }
     }

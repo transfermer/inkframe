@@ -2,6 +2,7 @@
  * Browser-side image pipeline: EXIF (no GPS) → resize to ≤3 widths → WebP.
  * The server never decodes or encodes images (Workers CPU budget).
  */
+import tx from "@locale/lib/client/image";
 export type ProcessedImage = {
   variants: { blob: Blob; width: number }[];
   width: number;
@@ -31,7 +32,7 @@ async function encode(bitmap: ImageBitmap, w: number, h: number): Promise<Blob> 
   const toBlob = (type: string, q: number) => new Promise<Blob | null>((r) => c.toBlob(r, type, q));
   let b = await toBlob("image/webp", 0.82);
   if (!b || b.type !== "image/webp") b = await toBlob("image/jpeg", 0.85);
-  if (!b) throw new Error("無法編碼圖片");
+  if (!b) throw new Error(tx.couldntEncodeImage);
   return b;
 }
 
@@ -59,7 +60,7 @@ export async function readExif(file: File, keepGps = false): Promise<Record<stri
 }
 
 export async function processImage(file: File, opts: { keepGps?: boolean } = {}): Promise<ProcessedImage> {
-  if (!file.type.startsWith("image/")) throw new Error("只接受圖片檔");
+  if (!file.type.startsWith("image/")) throw new Error(tx.onlyImageFilesAccepted);
   const [bitmap, exif] = await Promise.all([createImageBitmap(file, { imageOrientation: "from-image" }), readExif(file, !!opts.keepGps)]);
   const widths = [...new Set(TARGETS.map((w) => Math.min(w, bitmap.width)))].sort((a, b) => a - b);
   const variants: ProcessedImage["variants"] = [];

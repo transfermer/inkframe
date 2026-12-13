@@ -1,3 +1,5 @@
+import { LANG_TAG } from "@/i18n/locale";
+import tx from "@locale/server/settings";
 import "server-only";
 import { eq } from "drizzle-orm";
 import { getDb } from "./db";
@@ -100,13 +102,13 @@ export type AllSettings = {
 export const DEFAULT_SETTINGS: AllSettings = {
   site: {
     title: "INKFRAME",
-    description: "寫作、程式與影像的個人檔案。所有頁面皆為靜態輸出，只在內容變更時重新生成。",
+    description: tx.personalArchiveWritingCode,
     url: "",
-    heroTitle: "把情緒\n留給內容本身。",
-    heroIntro: "寫作、程式與影像的個人檔案。所有頁面皆為靜態輸出，只在內容變更時重新生成。",
+    heroTitle: tx.leaveEmotionContentItself,
+    heroIntro: tx.personalArchiveWritingCode,
     issue: "No. 001",
     timezone: "Asia/Taipei",
-    language: "zh-Hant",
+    language: LANG_TAG,
   },
   social: { github: "", twitter: "", email: "", mastodon: "" },
   storage: {

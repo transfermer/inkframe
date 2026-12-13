@@ -1,3 +1,4 @@
+import tx from "@locale/components/works";
 import { Tag } from "@inkframe/ui";
 import { fmtDate } from "@/lib/format";
 import type { RepoData } from "@/server/github-sync";
@@ -13,9 +14,9 @@ export function RepoCard({ repo, data, tz }: { repo: string; data: RepoData | nu
           <span>{`★ ${data.stars.toLocaleString("en")}`}</span>
           <span>{`⑂ ${data.forks.toLocaleString("en")}`}</span>
           {data.language ? <span>{data.language}</span> : null}
-          {data.pushedAt ? <span>{`更新 ${fmtDate(Date.parse(data.pushedAt), "ymd", tz)}`}</span> : null}
+          {data.pushedAt ? <span>{tx.updated(fmtDate(Date.parse(data.pushedAt), "ymd", tz))}</span> : null}
         </div>
-      ) : <div className="mono muted">尚未同步</div>}
+      ) : <div className="mono muted">{tx.notSyncedYet}</div>}
       {data?.topics.length ? <div className="repo-topics">{data.topics.slice(0, 6).map((t) => <span key={t} className="tag">{t}</span>)}</div> : null}
     </a>
   );
@@ -28,7 +29,7 @@ export function WorkCard({ w }: { w: PublicWork }) {
         {w.cover ? <img src={w.cover} alt="" loading="lazy" /> : <span className="mono">{w.title.slice(0, 2)}</span>}
       </a>
       <div className="work-body">
-        <div className="mono muted">{[w.year, w.featured ? "精選" : null, w.repoData ? `★ ${w.repoData.stars}` : null].filter(Boolean).join(" · ")}</div>
+        <div className="mono muted">{[w.year, w.featured ? tx.featured : null, w.repoData ? `★ ${w.repoData.stars}` : null].filter(Boolean).join(" · ")}</div>
         <h3><a href={`/works/${w.slug}`}>{w.title}</a></h3>
         {w.summary ? <p>{w.summary}</p> : null}
         <div className="tags">{w.tags.slice(0, 4).map((t) => <Tag key={t}>{t}</Tag>)}</div>

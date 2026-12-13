@@ -1,6 +1,6 @@
 import { LinkButton } from "@inkframe/ui";
 import { SiteHeader } from "@/components/site";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 
 // Static (no DB): also used for unmatched URLs and prerendered at build.
 export default function NotFound() {

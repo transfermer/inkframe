@@ -1,3 +1,4 @@
+import tx from "@locale/server/backup";
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { ROLE_PERMISSIONS, type Role } from "@/lib/rbac";
@@ -188,14 +189,14 @@ export async function tableIsEmpty(t: BackupTable) {
 /** Insert rows, skipping any that collide with an existing primary key or unique index. */
 export async function applyRows(t: BackupTable, rows: Record<string, unknown>[]) {
   const cols = await tableColumns(t);
-  if (!cols.length) throw new RestoreError(`未知資料表 ${t}`);
+  if (!cols.length) throw new RestoreError(tx.unknownTable(t));
   const stmts = [];
   for (const r of rows) {
     if (!r || typeof r !== "object") continue;
     if (t === "settings" && typeof r.key === "string" && r.key.startsWith("_")) continue;
     const { names, values } = decodeRow(r, cols);
     if (!names.length) continue;
-    if (names.length > 99) throw new RestoreError("欄位過多");
+    if (names.length > 99) throw new RestoreError(tx.tooManyColumns);
     stmts.push(sql`INSERT INTO ${sql.raw(q(t))} (${sql.raw(names.map(q).join(", "))}) VALUES (${sql.join(values.map((v) => sql`${v as string}`), sql`, `)}) ON CONFLICT DO NOTHING`);
   }
   let inserted = 0;
@@ -232,7 +233,7 @@ export async function runBackupJob(settings: AllSettings, opts: { force?: boolea
   const env = await getEnv();
   if (!env.BACKUP_GITHUB_TOKEN) return { skipped: "no-token" };
   if (!settings.backup.enabled || !settings.backup.repo) return { skipped: "off" };
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(settings.backup.repo)) return { error: "備份 repo 格式不正確" };
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(settings.backup.repo)) return { error: tx.invalidBackupRepoFormat };
   let st = await getState<RunState>("backup:run");
   const last = await getState<LastBackup>("backup:last");
   const now = Date.now();
@@ -332,7 +333,7 @@ export async function runBackupJob(settings: AllSettings, opts: { force?: boolea
     const manifest = {
       format: BACKUP_FORMAT, version: BACKUP_VERSION, schema: SCHEMA_TAG, createdAt: new Date(st.startedAt).toISOString(), finishedAt: new Date().toISOString(),
       site: { title: settings.site.title, url: settings.site.url }, includeBlobs: settings.backup.includeMedia, tables: st.counts, files: st.files.map(({ path, rows, bytes }) => ({ path, rows, bytes })),
-      restore: "後台 → 備份 → 還原：選取這個資料夾中所有 .ndjson 檔（可多選），先試算再還原。",
+      restore: tx.adminBackupRestoreSelect,
     };
     const entries = [
       ...st.files.map((f) => ({ path: f.path, mode: "100644", type: "blob", sha: f.sha })),
@@ -362,7 +363,7 @@ export async function runBackupJob(settings: AllSettings, opts: { force?: boolea
     await clearState("backup:run");
     await setState("backup:last", { at: Date.now(), ok: false, error: msg, repo: settings.backup.repo } satisfies LastBackup);
     const ids = await admins();
-    if (ids.length) await notify(ids.map((userId) => ({ userId, kind: "system" as const, title: "自動備份失敗", body: msg, link: "/admin/backup" })));
+    if (ids.length) await notify(ids.map((userId) => ({ userId, kind: "system" as const, title: tx.automaticBackupFailed, body: msg, link: "/admin/backup" })));
     return { error: msg, failed: true };
   }
 }

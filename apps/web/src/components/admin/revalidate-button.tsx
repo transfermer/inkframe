@@ -1,9 +1,10 @@
 "use client";
 
+import tx from "@locale/components/admin/revalidate-button";
 import { Button } from "@inkframe/ui";
 import { useState, useTransition } from "react";
 import { revalidateAll } from "@/server/actions/settings";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 
 export function RevalidateButton() {
   const [pending, start] = useTransition();
@@ -16,7 +17,7 @@ export function RevalidateButton() {
         onClick={() =>
           start(async () => {
             const r = await revalidateAll();
-            setMsg(r.ok ? "已標記全站重新生成" : r.error);
+            setMsg(r.ok ? tx.fullSiteRegenerationRequested : r.error);
           })
         }
       >

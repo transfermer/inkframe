@@ -1,4 +1,5 @@
 /** Server-rendered SVG chart (no chart library): views as bars, unique visitors as a line. */
+import tx from "@locale/components/admin/analytics-chart";
 export function AnalyticsChart({ days }: { days: { day: string; views: number; uniques: number }[] }) {
   const W = 1000;
   const H = 220;
@@ -19,8 +20,8 @@ export function AnalyticsChart({ days }: { days: { day: string; views: number; u
   const line = days.map((d, i) => `${(x(i) + bw / 2).toFixed(1)},${y(d.uniques).toFixed(1)}`).join(" ");
   return (
     <div className="an-chart" data-testid="an-chart">
-      <div className="lg"><span className="v"><i />瀏覽</span><span className="u"><i />不重複訪客</span></div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`每日瀏覽與不重複訪客，共 ${days.length} 天`}>
+      <div className="lg"><span className="v"><i />{tx.views}</span><span className="u"><i />{tx.uniqueVisitors}</span></div>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tx.dailyViewsUniqueVisitors(days.length)}>
         {ticks.map((tv) => (
           <g key={tv}>
             <line x1={padL} x2={W - 8} y1={y(tv)} y2={y(tv)} stroke="#111" strokeOpacity={tv ? 0.15 : 1} strokeWidth={tv ? 1 : 1.5} />
@@ -30,7 +31,7 @@ export function AnalyticsChart({ days }: { days: { day: string; views: number; u
         {days.map((d, i) => (
           <g key={d.day}>
             <rect x={x(i) + bw * 0.15} y={y(d.views)} width={Math.max(1, bw * 0.7)} height={Math.max(0, padT + ih - y(d.views))} fill="#111">
-              <title>{`${d.day}：瀏覽 ${d.views}、不重複 ${d.uniques}`}</title>
+              <title>{tx.viewsUnique(d.day, d.views, d.uniques)}</title>
             </rect>
             {i % label === 0 ? <text x={x(i) + bw / 2} y={H - 6} textAnchor="middle" fontSize="11" fontFamily="var(--m)">{d.day.slice(5).replace("-", ".")}</text> : null}
           </g>

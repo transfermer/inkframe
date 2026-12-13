@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/admin/work-editor";
 import { Button } from "@inkframe/ui";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -17,9 +18,9 @@ export function WorksSyncButton({ ids }: { ids: number[] }) {
       {msg ? <span className="mono muted">{msg}</span> : null}
       <Button small disabled={busy} onClick={() => start(async () => {
         const r = await syncWorksNow(ids.slice(0, 20));
-        setMsg(r.ok ? `已同步 ${r.data.synced}，變更 ${r.data.changed}` : r.error);
+        setMsg(r.ok ? tx.syncedChanged(r.data.synced, r.data.changed) : r.error);
         router.refresh();
-      })}>立即同步 GitHub</Button>
+      })}>{tx.syncGithubNow}</Button>
     </>
   );
 }
@@ -40,7 +41,7 @@ export function WorkEditor({ initial }: { initial: PublicWork | null }) {
       setMsg(null);
       const r = await saveWork({ ...w, status, links: w.links.filter((l) => l.url.trim()) });
       if (!r.ok) return setMsg({ tone: "err", text: r.error });
-      setMsg({ tone: "ok", text: status === "published" ? "已發布作品" : "已儲存草稿" });
+      setMsg({ tone: "ok", text: status === "published" ? tx.workPublished : tx.draftSaved });
       if (!w.id) router.push(`/admin/works/${r.data.id}`);
       else router.refresh();
     });
@@ -50,43 +51,43 @@ export function WorkEditor({ initial }: { initial: PublicWork | null }) {
       {msg ? <div className={msg.tone} role="status">{msg.text}</div> : null}
       <div className="two work-ed">
         <section className="box" style={{ padding: 20, display: "grid", gap: 10 }}>
-          <label className="fld"><span>標題</span><input className="input" name="title" {...f("title")} /></label>
-          <label className="fld"><span>網址代稱</span><input className="input" name="slug" placeholder="（依標題自動產生）" {...f("slug")} /></label>
-          <label className="fld"><span>一句話簡介</span><input className="input" name="summary" {...f("summary")} /></label>
-          <label className="fld"><span>說明（段落以空行分隔，支援連結）</span><textarea className="textarea" name="description" rows={8} {...f("description")} /></label>
-          <label className="fld"><span>標籤（逗號分隔）</span><input className="input" name="tags" value={w.tags.join(", ")} onChange={(e) => setW({ ...w, tags: e.target.value.split(/[,，]/).map((s) => s.trim()) })} /></label>
+          <label className="fld"><span>{tx.title}</span><input className="input" name="title" {...f("title")} /></label>
+          <label className="fld"><span>{tx.slug}</span><input className="input" name="slug" placeholder={tx.generatedFromTitle} {...f("slug")} /></label>
+          <label className="fld"><span>{tx.oneLineSummary}</span><input className="input" name="summary" {...f("summary")} /></label>
+          <label className="fld"><span>{tx.descriptionBlankLinesSeparate}</span><textarea className="textarea" name="description" rows={8} {...f("description")} /></label>
+          <label className="fld"><span>{tx.tagsCommaSeparated}</span><input className="input" name="tags" value={w.tags.join(", ")} onChange={(e) => setW({ ...w, tags: e.target.value.split(/[,，]/).map((s) => s.trim()) })} /></label>
           <div>
-            <span className="lbl" style={{ display: "block", marginBottom: 6 }}>連結</span>
+            <span className="lbl" style={{ display: "block", marginBottom: 6 }}>{tx.links}</span>
             {w.links.map((l, i) => (
               <div key={i} style={{ display: "grid", gridTemplateColumns: "140px 1fr auto", gap: 6, marginBottom: 6 }}>
-                <input className="input" placeholder="名稱（Demo）" value={l.label} onChange={(e) => setW({ ...w, links: w.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
+                <input className="input" placeholder={tx.nameDemo} value={l.label} onChange={(e) => setW({ ...w, links: w.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
                 <input className="input" placeholder="https://" value={l.url} onChange={(e) => setW({ ...w, links: w.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })} />
-                <button className="lnk" type="button" onClick={() => setW({ ...w, links: w.links.filter((_, j) => j !== i) })}>移除</button>
+                <button className="lnk" type="button" onClick={() => setW({ ...w, links: w.links.filter((_, j) => j !== i) })}>{tx.remove}</button>
               </div>
             ))}
-            <button className="lnk" type="button" onClick={() => setW({ ...w, links: [...w.links, { label: "", url: "" }] })}>+ 新增連結</button>
+            <button className="lnk" type="button" onClick={() => setW({ ...w, links: [...w.links, { label: "", url: "" }] })}>{tx.addLink}</button>
           </div>
         </section>
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
           <section className="box" style={{ padding: 20, display: "grid", gap: 10 }}>
-            <b>發布</b>
+            <b>{tx.publish}</b>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Button small disabled={busy} onClick={() => save("draft")}>{w.status === "published" ? "轉為草稿" : "儲存草稿"}</Button>
-              <Button small primary disabled={busy} onClick={() => save("published")}>{w.status === "published" ? "更新 →" : "發布 →"}</Button>
-              {w.id ? <Button small ghost disabled={busy} onClick={() => confirm("移至回收桶？") && start(async () => { const r = await deleteWork(w.id!); if (r.ok) router.push("/admin/works"); else setMsg({ tone: "err", text: r.error }); })}>刪除</Button> : null}
+              <Button small disabled={busy} onClick={() => save("draft")}>{w.status === "published" ? tx.switchDraft : tx.saveDraft}</Button>
+              <Button small primary disabled={busy} onClick={() => save("published")}>{w.status === "published" ? tx.update : tx.publish2}</Button>
+              {w.id ? <Button small ghost disabled={busy} onClick={() => confirm(tx.moveTrash) && start(async () => { const r = await deleteWork(w.id!); if (r.ok) router.push("/admin/works"); else setMsg({ tone: "err", text: r.error }); })}>{tx.delete}</Button> : null}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <label className="fld v"><span>年份</span><input className="input" type="number" value={w.year ?? ""} onChange={(e) => setW({ ...w, year: e.target.value ? Number(e.target.value) : null })} /></label>
-              <label className="fld v"><span>排序</span><input className="input" type="number" value={w.sort ?? 0} onChange={(e) => setW({ ...w, sort: Number(e.target.value) })} /></label>
+              <label className="fld v"><span>{tx.year}</span><input className="input" type="number" value={w.year ?? ""} onChange={(e) => setW({ ...w, year: e.target.value ? Number(e.target.value) : null })} /></label>
+              <label className="fld v"><span>{tx.order}</span><input className="input" type="number" value={w.sort ?? 0} onChange={(e) => setW({ ...w, sort: Number(e.target.value) })} /></label>
             </div>
-            <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={!!w.featured} onChange={(e) => setW({ ...w, featured: e.target.checked })} /> 精選（排在最前）</label>
+            <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={!!w.featured} onChange={(e) => setW({ ...w, featured: e.target.checked })} /> {tx.featuredShownFirst}</label>
           </section>
           <section className="box" style={{ padding: 20, display: "grid", gap: 10 }}>
-            <b>封面</b>
+            <b>{tx.cover}</b>
             {w.cover ? <img src={w.cover} alt="" style={{ width: "100%", border: "2px solid var(--ink)" }} /> : null}
             <div style={{ display: "flex", gap: 8 }}>
-              <input className="input" placeholder="/m/… 或 https://" {...f("cover")} />
-              <Button small type="button" onClick={() => setPicker(true)}>選擇</Button>
+              <input className="input" placeholder={tx.mHttps} {...f("cover")} />
+              <Button small type="button" onClick={() => setPicker(true)}>{tx.choose}</Button>
             </div>
           </section>
           <section className="box" style={{ padding: 20, display: "grid", gap: 10 }}>
@@ -100,7 +101,7 @@ export function WorkEditor({ initial }: { initial: PublicWork | null }) {
               </div>
             ) : null}
             {initial?.repoError ? <div className="err">{initial.repoError}</div> : null}
-            <p className="help" style={{ margin: 0 }}>綁定後立即同步一次，之後由排程更新。未設定 GITHUB_SYNC_TOKEN 時使用公開 API（每小時 60 次）。</p>
+            <p className="help" style={{ margin: 0 }}>{tx.syncsOnceRightAfter}</p>
           </section>
         </div>
       </div>

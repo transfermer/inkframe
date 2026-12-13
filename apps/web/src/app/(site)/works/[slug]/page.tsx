@@ -1,3 +1,4 @@
+import tx from "@locale/app/(site)/works/[slug]/page";
 import { Tag } from "@inkframe/ui";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -15,9 +16,9 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = decodeURIComponent((await params).slug);
   const base = await siteBaseUrl();
-  if (slug === "index") return { title: "作品", alternates: { canonical: `${base}/works` } };
+  if (slug === "index") return { title: tx.works, alternates: { canonical: `${base}/works` } };
   const w = await getPublicWork(slug);
-  if (!w) return { title: "找不到作品" };
+  if (!w) return { title: tx.workNotFound };
   return { title: w.title, description: w.summary ?? undefined, alternates: { canonical: `${base}/works/${w.slug}` }, openGraph: { title: w.title, description: w.summary ?? undefined, images: w.cover ? [w.cover.startsWith("/") ? `${base}${w.cover}` : w.cover] : undefined } };
 }
 
@@ -34,11 +35,11 @@ export default async function WorksPage({ params }: Props) {
         <main className="wrap">
           <header className="sec-h">
             <div className="idx mono">WORKS · {list.length}</div>
-            <h1>作品</h1>
-            <p className="muted">做過的東西。綁定 GitHub 的專案會自動同步 stars 與最近更新。</p>
+            <h1>{tx.works}</h1>
+            <p className="muted">{tx.thingsIveMadeProjects}</p>
           </header>
           <div className="works-grid">{list.map((w) => <WorkCard key={w.id} w={w} />)}</div>
-          {!list.length ? <div className="empty">還沒有作品。</div> : null}
+          {!list.length ? <div className="empty">{tx.noWorksYet}</div> : null}
         </main>
       </>
     );
@@ -50,7 +51,7 @@ export default async function WorksPage({ params }: Props) {
       <SiteHeader active="works" navPages={nav} nav={settings.nav} />
       <main className="wrap">
         <header className="art-h g12">
-          <div className="meta"><div><a href="/works">← 作品</a></div><div>{w.year ?? ""}</div></div>
+          <div className="meta"><div><a href="/works">{tx.works2}</a></div><div>{w.year ?? ""}</div></div>
           <h1>{w.title}</h1>
           {w.summary ? <p className="lede">{w.summary}</p> : null}
           <div className="tags">{w.tags.map((t) => <Tag key={t}>{t}</Tag>)}</div>
@@ -60,7 +61,7 @@ export default async function WorksPage({ params }: Props) {
             {w.repo ? <RepoCard repo={w.repo} data={w.repoData} tz={tz} /> : null}
             {w.links.length ? (
               <div className="work-links">
-                {w.links.map((l) => <a key={l.url} className="btn sm" href={l.url} target="_blank" rel="noopener">{l.label || "連結"} ↗</a>)}
+                {w.links.map((l) => <a key={l.url} className="btn sm" href={l.url} target="_blank" rel="noopener">{l.label || tx.links2} ↗</a>)}
               </div>
             ) : null}
           </aside>

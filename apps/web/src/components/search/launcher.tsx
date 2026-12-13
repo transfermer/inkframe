@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/search/launcher";
 import { useEffect, useState, type ComponentType } from "react";
 
 type DialogProps = { onClose: () => void };
@@ -28,7 +29,7 @@ export function SearchLauncher({ label }: { label: string }) {
 
   return (
     <>
-      <button type="button" className="search" onClick={() => setOpen(true)} aria-label="搜尋（⌘K）" data-testid="search-open">
+      <button type="button" className="search" onClick={() => setOpen(true)} aria-label={tx.searchK} data-testid="search-open">
         <span>{label}</span>
         <span className="mono">⌘K</span>
       </button>

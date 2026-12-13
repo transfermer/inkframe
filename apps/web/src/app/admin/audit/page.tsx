@@ -1,6 +1,7 @@
+import tx from "@locale/app/admin/audit/page";
 import { and, desc, eq, gte, like, lte, or, sql, type SQL } from "drizzle-orm";
 import { Top } from "@/components/admin/top";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { fmtDate, fmtTime } from "@/lib/format";
 import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
@@ -28,7 +29,7 @@ function DiffTable({ json }: { json: string }) {
   const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
   return (
     <table className="tbl audit-diff">
-      <thead><tr><th>欄位</th><th>之前</th><th>之後</th></tr></thead>
+      <thead><tr><th>{tx.field}</th><th>{tx.before}</th><th>{tx.after}</th></tr></thead>
       <tbody>
         {Object.entries(d).map(([k, v]) => (
           <tr key={k}>
@@ -44,7 +45,7 @@ function DiffTable({ json }: { json: string }) {
 
 export default async function AuditPage({ searchParams }: { searchParams: SP }) {
   const user = await requireUserPage();
-  if (!can(user.role, "audit.view")) return <div className="adm-body"><div className="err">權限不足（僅管理員）。</div></div>;
+  if (!can(user.role, "audit.view")) return <div className="adm-body"><div className="err">{tx.permissionDeniedAdminsOnly}</div></div>;
   const sp = await searchParams;
   const db = await getDb();
   const settings = await getSettings();
@@ -82,32 +83,32 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
   return (
     <>
       <Top crumb={`${t.admin.groups.system} / ${t.admin.nav.audit}`}>
-        <span className="mono muted">共 {total?.n ?? 0} 筆 · 保留 {settings.trash.auditRetentionDays} 天</span>
+        <span className="mono muted">{tx.entriesKeptDays(total?.n ?? 0, settings.trash.auditRetentionDays)}</span>
       </Top>
       <div className="adm-body">
         <h1>{t.admin.nav.audit}</h1>
-        <p className="help" style={{ marginTop: -8, marginBottom: 16 }}>後台所有變更（文章、頁面、分類、媒體、留言、使用者、設定、安全、友鏈、作品、相簿）都會留下一筆紀錄：操作者、動作、對象、變更前後摘要與雜湊後的 IP。</p>
+        <p className="help" style={{ marginTop: -8, marginBottom: 16 }}>{tx.everyAdminChangePosts}</p>
         <form method="get" className="filters" style={{ flexWrap: "wrap" }}>
-          <select className="select" name="actor" defaultValue={sp.actor ?? ""} aria-label="操作者">
-            <option value="">所有操作者</option>
+          <select className="select" name="actor" defaultValue={sp.actor ?? ""} aria-label={tx.actor}>
+            <option value="">{tx.allActors}</option>
             {actors.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
-          <select className="select" name="entity" defaultValue={sp.entity ?? ""} aria-label="對象">
-            <option value="">所有對象</option>
-            {entities.map((e) => <option key={e.e} value={e.e}>{AUDIT_ENTITY[e.e] ?? e.e}（{e.n}）</option>)}
+          <select className="select" name="entity" defaultValue={sp.entity ?? ""} aria-label={tx.target}>
+            <option value="">{tx.allTargets}</option>
+            {entities.map((e) => <option key={e.e} value={e.e}>{AUDIT_ENTITY[e.e] ?? e.e}{tx.text(e.n)}</option>)}
           </select>
-          <select className="select" name="verb" defaultValue={sp.verb ?? ""} aria-label="動作">
-            <option value="">所有動作</option>
+          <select className="select" name="verb" defaultValue={sp.verb ?? ""} aria-label={tx.action}>
+            <option value="">{tx.allActions}</option>
             {Object.entries(AUDIT_VERB).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <input className="input" type="date" name="from" defaultValue={sp.from ?? ""} aria-label="起日" />
-          <input className="input" type="date" name="to" defaultValue={sp.to ?? ""} aria-label="迄日" />
-          <input className="input" name="q" placeholder="搜尋對象 / 內容" defaultValue={sp.q ?? ""} style={{ width: 200 }} />
-          <button className="btn sm" type="submit">篩選</button>
-          {Object.values(sp).some(Boolean) ? <a className="lnk" href="/admin/audit">清除</a> : null}
+          <input className="input" type="date" name="from" defaultValue={sp.from ?? ""} aria-label={tx.from} />
+          <input className="input" type="date" name="to" defaultValue={sp.to ?? ""} aria-label={tx.to} />
+          <input className="input" name="q" placeholder={tx.searchTargetContent} defaultValue={sp.q ?? ""} style={{ width: 200 }} />
+          <button className="btn sm" type="submit">{tx.filter}</button>
+          {Object.values(sp).some(Boolean) ? <a className="lnk" href="/admin/audit">{tx.clear}</a> : null}
         </form>
         <table className="tbl audit">
-          <thead><tr><th style={{ width: 150 }}>時間</th><th>操作者</th><th>動作</th><th style={{ width: "40%" }}>對象 / 變更</th><th>IP 雜湊</th></tr></thead>
+          <thead><tr><th style={{ width: 150 }}>{tx.time}</th><th>{tx.actor}</th><th>{tx.action}</th><th style={{ width: "40%" }}>{tx.targetChange}</th><th>{tx.ipHash}</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} data-action={r.action}>
@@ -120,7 +121,7 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
                   <div><b>{r.entityLabel ?? (r.entityId ? `#${r.entityId}` : "—")}</b>{r.summary ? <span className="muted"> · {r.summary}</span> : null}</div>
                   {r.diff ? (
                     <details className="audit-d">
-                      <summary className="mono">變更內容</summary>
+                      <summary className="mono">{tx.changes}</summary>
                       <DiffTable json={r.diff} />
                     </details>
                   ) : null}
@@ -128,12 +129,12 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
                 <td className="mono muted" title={r.ipHash ?? ""}>{r.ipHash ? r.ipHash.slice(0, 10) : "—"}</td>
               </tr>
             ))}
-            {!rows.length ? <tr><td colSpan={5} className="muted">沒有符合條件的紀錄</td></tr> : null}
+            {!rows.length ? <tr><td colSpan={5} className="muted">{tx.noMatchingEntries}</td></tr> : null}
           </tbody>
         </table>
         <div className="pager mono">
-          {page > 1 ? <a href={qs({ page: String(page - 1) })}>← 較新</a> : <span />}
-          {rows.length === PAGE ? <a href={qs({ page: String(page + 1) })}>較舊 →</a> : <span />}
+          {page > 1 ? <a href={qs({ page: String(page - 1) })}>{tx.newer}</a> : <span />}
+          {rows.length === PAGE ? <a href={qs({ page: String(page + 1) })}>{tx.older}</a> : <span />}
         </div>
       </div>
     </>

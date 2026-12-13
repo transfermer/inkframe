@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/photos/wall";
 import { useCallback, useEffect, useState } from "react";
 import type { Exif, Photo } from "@/server/photos";
 
@@ -23,14 +24,14 @@ function takenAt(v: string, tz: string) {
 export function exifRows(e: Exif | null, tz: string): [string, string][] {
   if (!e) return [];
   const rows: [string, string | null | undefined][] = [
-    ["相機", [e.Make && !String(e.Model ?? "").startsWith(String(e.Make)) ? e.Make : null, e.Model].filter(Boolean).join(" ") || null],
-    ["鏡頭", e.LensModel],
-    ["焦距", e.FocalLength ? `${Math.round(e.FocalLength)} mm${e.FocalLengthIn35mmFormat ? `（等效 ${e.FocalLengthIn35mmFormat} mm）` : ""}` : null],
-    ["光圈", e.FNumber ? `f/${e.FNumber}` : null],
-    ["快門", shutter(e.ExposureTime)],
+    [tx.camera, [e.Make && !String(e.Model ?? "").startsWith(String(e.Make)) ? e.Make : null, e.Model].filter(Boolean).join(" ") || null],
+    [tx.lens, e.LensModel],
+    [tx.focalLength, e.FocalLength ? `${Math.round(e.FocalLength)} mm${e.FocalLengthIn35mmFormat ? tx.equivMm(e.FocalLengthIn35mmFormat) : ""}` : null],
+    [tx.aperture, e.FNumber ? `f/${e.FNumber}` : null],
+    [tx.shutter, shutter(e.ExposureTime)],
     ["ISO", e.ISO ? String(e.ISO) : null],
-    ["拍攝時間", e.DateTimeOriginal ? takenAt(e.DateTimeOriginal, tz) : null],
-    ["位置", e.latitude != null && e.longitude != null ? `${e.latitude.toFixed(4)}, ${e.longitude.toFixed(4)}` : null],
+    [tx.taken, e.DateTimeOriginal ? takenAt(e.DateTimeOriginal, tz) : null],
+    [tx.location, e.latitude != null && e.longitude != null ? `${e.latitude.toFixed(4)}, ${e.longitude.toFixed(4)}` : null],
   ];
   return rows.filter((r): r is [string, string] => !!r[1]);
 }
@@ -69,7 +70,7 @@ export function PhotoWall({ photos, tz }: { photos: Photo[]; tz: string }) {
       <div className="wall">
         {photos.map((p, i) => (
           <figure key={p.id} className="wall-it" style={{ aspectRatio: `${p.width} / ${p.height}` }}>
-            <button type="button" onClick={() => setOpen(i)} aria-label={`檢視 ${p.caption || p.alt || p.title || "相片"}`}>
+            <button type="button" onClick={() => setOpen(i)} aria-label={tx.view(p.caption || p.alt || p.title || tx.photos)}>
               <img src={src(p, 640)} srcSet={srcSet(p)} sizes="(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 33vw" alt={p.alt ?? p.caption ?? ""} width={p.width} height={p.height} loading={i < 6 ? "eager" : "lazy"} decoding="async" />
             </button>
             {p.caption ? <figcaption>{p.caption}</figcaption> : null}
@@ -77,7 +78,7 @@ export function PhotoWall({ photos, tz }: { photos: Photo[]; tz: string }) {
         ))}
       </div>
       {cur ? (
-        <div className="lb" role="dialog" aria-modal aria-label="相片檢視" onClick={close}>
+        <div className="lb" role="dialog" aria-modal aria-label={tx.photoViewer} onClick={close}>
           <div className="lb-stage" onClick={(e) => e.stopPropagation()}>
             <img key={cur.id} src={src(cur, 1920)} srcSet={srcSet(cur)} sizes="80vw" alt={cur.alt ?? cur.caption ?? ""} />
             <aside className="lb-exif" data-testid="exif">
@@ -89,11 +90,11 @@ export function PhotoWall({ photos, tz }: { photos: Photo[]; tz: string }) {
                     <div key={k}><dt className="mono">{k}</dt><dd>{v}</dd></div>
                   ))}
                 </dl>
-              ) : <p className="muted">沒有 Exif 資訊</p>}
+              ) : <p className="muted">{tx.noExifData}</p>}
               <div className="lb-nav">
-                <button type="button" className="btn sm" onClick={() => go(-1)} aria-label="上一張">←</button>
-                <button type="button" className="btn sm" onClick={() => go(1)} aria-label="下一張">→</button>
-                <button type="button" className="btn sm" onClick={close}>關閉 Esc</button>
+                <button type="button" className="btn sm" onClick={() => go(-1)} aria-label={tx.previous}>←</button>
+                <button type="button" className="btn sm" onClick={() => go(1)} aria-label={tx.next}>→</button>
+                <button type="button" className="btn sm" onClick={close}>{tx.closeEsc}</button>
               </div>
             </aside>
           </div>

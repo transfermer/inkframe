@@ -1,5 +1,5 @@
 import { Tag } from "@inkframe/ui";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { fmtDate, pad2 } from "@/lib/format";
 import type { PostListItem } from "@/server/queries";
 

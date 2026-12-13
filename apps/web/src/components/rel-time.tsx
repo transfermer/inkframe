@@ -1,15 +1,16 @@
 "use client";
 
+import tx from "@locale/components/rel-time";
 import { useEffect, useState } from "react";
 
 function rel(ms: number) {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return "剛剛";
+  if (s < 60) return tx.justNow;
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} 分鐘前`;
+  if (m < 60) return tx.minAgo(m);
   const h = Math.round(m / 60);
-  if (h < 48) return `${h} 小時前`;
-  return `${Math.round(h / 24)} 天前`;
+  if (h < 48) return tx.hAgo(h);
+  return tx.dAgo(Math.round(h / 24));
 }
 
 /** Static HTML carries an absolute time; the browser turns it into "n 分鐘前". */

@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/admin/backup-manager";
 import { Button, Dot } from "@inkframe/ui";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -28,7 +29,7 @@ function saveFile(name: string, parts: BlobPart[]) {
 /** Pull every table page by page (small requests) and assemble one NDJSON file in the browser. */
 async function exportAll(blobs: boolean, onProgress: (done: number, total: number) => void, reason?: string) {
   const res = await fetch(`/admin/backup/export?op=meta${blobs ? "&blobs=1" : ""}${reason ? `&reason=${reason}` : ""}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`無法取得備份資訊（${res.status}）`);
+  if (!res.ok) throw new Error(tx.couldntLoadBackupInfo(res.status));
   const meta = (await res.json()) as Meta;
   const total = meta.tables.reduce((a, t) => a + t.count, 0);
   const parts: string[] = [JSON.stringify(meta) + "\n"];
@@ -38,7 +39,7 @@ async function exportAll(blobs: boolean, onProgress: (done: number, total: numbe
     let after = "0";
     for (let guard = 0; guard < 100_000; guard++) {
       const r = await fetch(`/admin/backup/export?t=${t}&after=${after}${blobs ? "&blobs=1" : ""}`, { cache: "no-store" });
-      if (!r.ok) throw new Error(`匯出 ${t} 失敗（${r.status}）`);
+      if (!r.ok) throw new Error(tx.exportFailed(t, r.status));
       const text = await r.text();
       if (text) parts.push(text);
       done += Number(r.headers.get("x-backup-rows") ?? 0);
@@ -150,12 +151,12 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
   const download = async () => {
     setMsg(null);
     try {
-      setProg({ label: "匯出中", done: 0, total: 1 });
-      const { parts, rows } = await exportAll(blobs, (done, total) => setProg({ label: "匯出中", done, total }));
+      setProg({ label: tx.exporting, done: 0, total: 1 });
+      const { parts, rows } = await exportAll(blobs, (done, total) => setProg({ label: tx.exporting, done, total }));
       saveFile(`inkframe-backup-${stamp()}.ndjson`, parts);
-      setMsg({ tone: "ok", text: `已下載備份（${rows} 列${blobs ? "，含媒體檔" : ""}）` });
+      setMsg({ tone: "ok", text: tx.backupDownloadedRows(rows, blobs ? tx.mediaFiles2 : "") });
     } catch (e) {
-      setMsg({ tone: "err", text: e instanceof Error ? e.message : "下載失敗" });
+      setMsg({ tone: "err", text: e instanceof Error ? e.message : tx.downloadFailed });
     } finally {
       setProg(null);
     }
@@ -166,11 +167,11 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
     setChecks(null);
     setResult(null);
     const files = fileRef.current?.files;
-    if (!files?.length) return setMsg({ tone: "err", text: "請先選擇備份檔（.ndjson，可多選）" });
+    if (!files?.length) return setMsg({ tone: "err", text: tx.chooseBackupFilesFirst });
     try {
       const p = await parseFiles(files);
-      if (p.meta?.format && p.meta.format !== "inkframe-backup") throw new Error("不是 INKFRAME 備份檔");
-      if (!p.total) throw new Error("檔案中沒有可還原的資料列");
+      if (p.meta?.format && p.meta.format !== "inkframe-backup") throw new Error(tx.notInkframeBackupFile);
+      if (!p.total) throw new Error(tx.noRestorableRowsFiles);
       setParsed(p);
       const out: Check[] = [];
       const tables = [...p.byTable.keys()].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
@@ -188,13 +189,13 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
           existing += Number(r.existing) || 0;
           empty = !!r.empty;
           done += c.length;
-          setProg({ label: "試算中", done, total: p.total });
+          setProg({ label: tx.dryRun, done, total: p.total });
         }
         out.push({ t, rows: rows.length, existing, empty });
       }
       setChecks(out);
     } catch (e) {
-      setMsg({ tone: "err", text: e instanceof Error ? e.message : "無法讀取備份檔" });
+      setMsg({ tone: "err", text: e instanceof Error ? e.message : tx.couldntReadBackupFile });
     } finally {
       setProg(null);
     }
@@ -202,12 +203,12 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
 
   const restore = async () => {
     if (!parsed || !checks) return;
-    if (confirmText.trim() !== "還原") return setMsg({ tone: "err", text: "請在確認欄輸入「還原」" });
+    if (confirmText.trim() !== tx.restore) return setMsg({ tone: "err", text: tx.typeRestoreConfirmationBox });
     setMsg(null);
     try {
       // 1) safety net: download the current data first
-      setProg({ label: "還原前自動備份", done: 0, total: 1 });
-      const pre = await exportAll(view.hasBlobTable, (done, total) => setProg({ label: "還原前自動備份", done, total }), "pre-restore");
+      setProg({ label: tx.preRestoreBackup2, done: 0, total: 1 });
+      const pre = await exportAll(view.hasBlobTable, (done, total) => setProg({ label: tx.preRestoreBackup2, done, total }), "pre-restore");
       saveFile(`inkframe-pre-restore-${stamp()}.ndjson`, pre.parts);
       // 2) apply in foreign-key order
       const tables = checks.filter((c) => c.existing >= 0).map((c) => c.t).sort((a, b) => order.indexOf(a) - order.indexOf(b));
@@ -223,7 +224,7 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
           tr.inserted += Number(r.inserted) || 0;
           tr.skipped += Number(r.skipped) || 0;
           done += c.length;
-          setProg({ label: "還原中", done, total: parsed.total });
+          setProg({ label: tx.restoring, done, total: parsed.total });
         }
         res.tables[t] = tr;
         res.inserted += tr.inserted;
@@ -231,11 +232,11 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
       }
       await post({ op: "end", mode, ...res });
       setResult(res);
-      setMsg({ tone: "ok", text: `還原完成：新增 ${res.inserted} 列、略過 ${res.skipped} 列（已存在）。全站已標記重新生成。` });
+      setMsg({ tone: "ok", text: tx.restoreCompleteAddedRows(res.inserted, res.skipped) });
       setConfirmText("");
       router.refresh();
     } catch (e) {
-      setMsg({ tone: "err", text: `還原中止：${e instanceof Error ? e.message : "未知錯誤"}（已寫入的資料列會保留；可再用合併模式重跑）` });
+      setMsg({ tone: "err", text: tx.restoreAbortedRowsAlready(e instanceof Error ? e.message : tx.unknownError) });
     } finally {
       setProg(null);
     }
@@ -248,7 +249,7 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
       if (!r.ok) setMsg({ tone: "err", text: r.error });
       else {
         const d = r.data as Record<string, unknown>;
-        setMsg({ tone: "ok", text: d.commit ? `已推送到 GitHub（commit ${String(d.commit)}，${d.files} 個檔案）` : d.progress != null ? `備份進行中：已上傳 ${d.progress} 個檔案，排程會在下一輪繼續` : "已執行" });
+        setMsg({ tone: "ok", text: d.commit ? tx.pushedGithubCommitFiles(String(d.commit), d.files) : d.progress != null ? tx.backupProgressFilesUploaded(d.progress) : tx.done });
       }
       router.refresh();
     });
@@ -268,25 +269,25 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
       ) : null}
       <div className="bk-steps">
         <section className="bk-card" data-testid="bk-download">
-          <h2>下載備份</h2>
-          <p className="help" style={{ margin: 0 }}>匯出全部內容為一個 NDJSON 檔（文章、頁面、版本、分類標籤、媒體資料、相簿、留言、友鏈、作品、訂閱者、設定、封鎖規則、稽核與統計）。不含登入工作階段、Passkey、密鑰與暫存資料。瀏覽器分段下載，伺服器每次只處理一小段。</p>
-          <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={blobs} onChange={(e) => setBlobs(e.target.checked)} /> 包含存在 D1 的媒體檔（media_blobs，檔案較大）</label>
-          <div><Button primary small disabled={working} onClick={download}>下載備份 ↓</Button></div>
+          <h2>{tx.downloadBackup}</h2>
+          <p className="help" style={{ margin: 0 }}>{tx.exportAllContentOne}</p>
+          <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={blobs} onChange={(e) => setBlobs(e.target.checked)} /> {tx.includeMediaFilesStored}</label>
+          <div><Button primary small disabled={working} onClick={download}>{tx.downloadBackup2}</Button></div>
         </section>
         <section className="bk-card" data-testid="bk-github">
-          <h2>自動備份到 GitHub</h2>
+          <h2>{tx.automaticBackupGithub}</h2>
           <div className="mono">
             <Dot tone={view.configured ? "on" : "off"} />
-            {view.configured ? `每 ${settings.intervalHours} 小時 → ${settings.repo}@${settings.branch}/${settings.dir || ""}` : !view.token ? "未設定 BACKUP_GITHUB_TOKEN" : !settings.enabled ? "已關閉" : "未設定 repo"}
+            {view.configured ? tx.everyHours(settings.intervalHours, settings.repo, settings.branch, settings.dir || "") : !view.token ? tx.backupGithubTokenNot : !settings.enabled ? tx.off : tx.repoNotSet}
           </div>
           {view.last ? (
             <div data-testid="bk-last" data-ok={String(view.last.ok)}>
               <Dot tone={view.last.ok ? "on" : "off"} />
-              {view.last.ok ? `上次成功：${view.lastWhen} · ${view.last.rows} 列 · ${view.last.files} 個檔案 · commit ${view.last.commit?.slice(0, 10)}` : `上次失敗：${view.lastWhen} · ${view.last.error}`}
+              {view.last.ok ? tx.lastSuccessRowsFiles(view.lastWhen, view.last.rows, view.last.files, view.last.commit?.slice(0, 10)) : tx.lastFailure(view.lastWhen, view.last.error)}
             </div>
-          ) : <div className="muted">尚未執行過自動備份。</div>}
-          {view.running ? <div className="muted">進行中：已上傳 {view.running.files} 個檔案，剩 {view.running.pending} 個資料表{view.running.error ? `（重試 ${view.running.attempts}：${view.running.error}）` : ""}</div> : null}
-          <div><Button small disabled={working || !view.configured} onClick={pushNow}>立即備份到 GitHub</Button></div>
+          ) : <div className="muted">{tx.noAutomaticBackupHas}</div>}
+          {view.running ? <div className="muted">{tx.progressFilesUploadedTables(view.running.files, view.running.pending)}{view.running.error ? tx.retry(view.running.attempts, view.running.error) : ""}</div> : null}
+          <div><Button small disabled={working || !view.configured} onClick={pushNow}>{tx.backUpGithubNow}</Button></div>
           {canSettings ? (
             <form
               style={{ display: "grid", gap: 8, borderTop: "1.5px solid var(--ink)", paddingTop: 10 }}
@@ -295,46 +296,46 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
                 e.preventDefault();
                 start(async () => {
                   const r = await saveSettingsAction("backup", s);
-                  setMsg(r.ok ? { tone: "ok", text: "已儲存備份設定" } : { tone: "err", text: r.error });
+                  setMsg(r.ok ? { tone: "ok", text: tx.backupSettingsSaved } : { tone: "err", text: r.error });
                   router.refresh();
                 });
               }}
             >
-              <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} /> 啟用自動備份（需要 BACKUP_GITHUB_TOKEN）</label>
+              <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} /> {tx.enableAutomaticBackupNeeds}</label>
               <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 8 }}>
-                <label className="fld v"><span>私有 repo（owner/name）</span><input name="repo" value={s.repo} onChange={(e) => setS({ ...s, repo: e.target.value })} /></label>
-                <label className="fld v"><span>分支</span><input name="branch" value={s.branch} onChange={(e) => setS({ ...s, branch: e.target.value })} /></label>
-                <label className="fld v"><span>資料夾</span><input name="dir" value={s.dir} onChange={(e) => setS({ ...s, dir: e.target.value })} /></label>
-                <label className="fld v"><span>間隔（小時）</span><input name="intervalHours" type="number" min={1} value={String(s.intervalHours)} onChange={(e) => setS({ ...s, intervalHours: Number(e.target.value) })} /></label>
+                <label className="fld v"><span>{tx.privateRepoOwnerName}</span><input name="repo" value={s.repo} onChange={(e) => setS({ ...s, repo: e.target.value })} /></label>
+                <label className="fld v"><span>{tx.branch}</span><input name="branch" value={s.branch} onChange={(e) => setS({ ...s, branch: e.target.value })} /></label>
+                <label className="fld v"><span>{tx.folder}</span><input name="dir" value={s.dir} onChange={(e) => setS({ ...s, dir: e.target.value })} /></label>
+                <label className="fld v"><span>{tx.intervalHours}</span><input name="intervalHours" type="number" min={1} value={String(s.intervalHours)} onChange={(e) => setS({ ...s, intervalHours: Number(e.target.value) })} /></label>
               </div>
-              <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={s.includeMedia} onChange={(e) => setS({ ...s, includeMedia: e.target.checked })} /> 包含 D1 媒體檔</label>
-              <p className="help" style={{ margin: 0 }}>每次覆寫資料夾內的檔案，舊版本保留在 git 歷史。資料量大時分多輪排程上傳，全部完成才 commit。失敗會發站內通知。建議使用只限此 repo「Contents 讀寫」的 fine-grained token。</p>
-              <div><Button small type="submit" disabled={working}>儲存設定</Button></div>
+              <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={s.includeMedia} onChange={(e) => setS({ ...s, includeMedia: e.target.checked })} /> {tx.includeD1MediaFiles}</label>
+              <p className="help" style={{ margin: 0 }}>{tx.filesFolderOverwrittenEach}</p>
+              <div><Button small type="submit" disabled={working}>{tx.saveSettings}</Button></div>
             </form>
           ) : null}
         </section>
       </div>
 
       <section className="bk-card" data-testid="bk-restore">
-        <h2>還原</h2>
-        <p className="help" style={{ margin: 0 }}>選擇下載的備份檔，或 GitHub 備份資料夾中的所有 .ndjson 檔（可多選）。先試算差異，不會寫入；確認後會先自動下載一份目前資料的備份，再分段寫入。</p>
+        <h2>{tx.restore}</h2>
+        <p className="help" style={{ margin: 0 }}>{tx.chooseDownloadedBackupFile}</p>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <input ref={fileRef} type="file" accept=".ndjson,.json,.jsonl,application/x-ndjson,application/json" multiple data-testid="bk-file" onChange={() => { setChecks(null); setResult(null); }} />
-          <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="radio" name="mode" checked={mode === "merge"} onChange={() => setMode("merge")} /> 合併（略過已存在的 id）</label>
-          <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="radio" name="mode" checked={mode === "empty"} onChange={() => setMode("empty")} /> 還原到空白站</label>
-          <Button small disabled={working} onClick={dryRun}>試算差異</Button>
+          <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="radio" name="mode" checked={mode === "merge"} onChange={() => setMode("merge")} /> {tx.mergeSkipExistingIds}</label>
+          <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="radio" name="mode" checked={mode === "empty"} onChange={() => setMode("empty")} /> {tx.restoreEmptySite}</label>
+          <Button small disabled={working} onClick={dryRun}>{tx.dryRunDiff}</Button>
         </div>
         {checks && parsed ? (
           <>
             <div className="mono">
-              {parsed.files.length} 個檔案 · {parsed.total} 列{parsed.meta?.createdAt ? ` · 備份時間 ${String(parsed.meta.createdAt).slice(0, 19).replace("T", " ")}` : ""}{parsed.unknown ? ` · ${parsed.unknown} 行無法辨識` : ""}
+              {parsed.files.length} {tx.filesRows(parsed.total)}{parsed.meta?.createdAt ? tx.backedUp2(String(parsed.meta.createdAt).slice(0, 19).replace("T", " ")) : ""}{parsed.unknown ? tx.unrecognisedLines(parsed.unknown) : ""}
             </div>
             <table className="tbl an-tbl bk-diff" data-testid="bk-diff">
-              <thead><tr><th>資料表</th><th style={{ textAlign: "right" }}>檔案中</th><th style={{ textAlign: "right" }}>已存在（略過）</th><th style={{ textAlign: "right" }}>將新增</th></tr></thead>
+              <thead><tr><th>{tx.table}</th><th style={{ textAlign: "right" }}>{tx.file}</th><th style={{ textAlign: "right" }}>{tx.existsSkip}</th><th style={{ textAlign: "right" }}>{tx.willAdd}</th></tr></thead>
               <tbody>
                 {checks.map((c) => (
                   <tr key={c.t} data-table={c.t} data-add={c.existing >= 0 ? c.rows - c.existing : 0}>
-                    <td className="mono">{c.t}{c.existing < 0 ? <span className="muted">（不支援，略過）</span> : null}</td>
+                    <td className="mono">{c.t}{c.existing < 0 ? <span className="muted">{tx.unsupportedSkipped}</span> : null}</td>
                     <td className="n">{c.rows}</td>
                     <td className="n">{c.existing < 0 ? "—" : c.existing}</td>
                     <td className="n"><b>{c.existing < 0 ? 0 : c.rows - c.existing}</b></td>
@@ -342,17 +343,17 @@ export function BackupManager({ order, view, settings, canSettings }: { order: s
                 ))}
               </tbody>
             </table>
-            <div className="mono" data-testid="bk-summary">合計：將新增 {willAdd} 列，略過 {willSkip} 列</div>
-            {blockedEmpty.length ? <div className="warn">「還原到空白站」需要這些資料表是空的：{blockedEmpty.join("、")}。請改用合併模式。</div> : null}
+            <div className="mono" data-testid="bk-summary">{tx.totalWillAddRows(willAdd, willSkip)}</div>
+            {blockedEmpty.length ? <div className="warn">{tx.restoreEmptySiteNeeds(blockedEmpty.join(tx.text))}</div> : null}
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <input className="input" style={{ width: 200 }} placeholder="輸入「還原」確認" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} data-testid="bk-confirm" />
-              <Button primary small disabled={working || !willAdd || blockedEmpty.length > 0 || confirmText.trim() !== "還原"} onClick={restore}>開始還原</Button>
+              <input className="input" style={{ width: 200 }} placeholder={tx.typeRestoreConfirm} value={confirmText} onChange={(e) => setConfirmText(e.target.value)} data-testid="bk-confirm" />
+              <Button primary small disabled={working || !willAdd || blockedEmpty.length > 0 || confirmText.trim() !== tx.restore} onClick={restore}>{tx.startRestore}</Button>
             </div>
           </>
         ) : null}
         {result ? (
           <table className="tbl an-tbl bk-diff" data-testid="bk-result">
-            <thead><tr><th>資料表</th><th style={{ textAlign: "right" }}>新增</th><th style={{ textAlign: "right" }}>略過</th></tr></thead>
+            <thead><tr><th>{tx.table}</th><th style={{ textAlign: "right" }}>{tx.add2}</th><th style={{ textAlign: "right" }}>{tx.skip2}</th></tr></thead>
             <tbody>{Object.entries(result.tables).map(([t, v]) => <tr key={t}><td className="mono">{t}</td><td className="n">{v.inserted}</td><td className="n">{v.skipped}</td></tr>)}</tbody>
           </table>
         ) : null}

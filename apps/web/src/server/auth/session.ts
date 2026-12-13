@@ -1,3 +1,4 @@
+import tx from "@locale/server/auth/session";
 import "server-only";
 import { and, eq, gt } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
@@ -99,26 +100,26 @@ export async function requireUserPage(): Promise<SessionUser> {
 /** For admin Server Actions: throw (caught by action wrapper). Guests are rejected. */
 export async function requireUser(): Promise<SessionUser> {
   const u = await getCurrentUser();
-  if (!u) throw new AuthError("UNAUTHENTICATED", "請先登入");
-  if (!isStaff(u.role)) throw new AuthError("FORBIDDEN", "訪客帳號無法使用後台");
+  if (!u) throw new AuthError("UNAUTHENTICATED", tx.pleaseSignFirst);
+  if (!isStaff(u.role)) throw new AuthError("FORBIDDEN", tx.guestAccountsCannotUse);
   return u;
 }
 
 /** Any signed-in account, including guests (notifications, own profile). */
 export async function requireAnyUser(): Promise<SessionUser> {
   const u = await getCurrentUser();
-  if (!u) throw new AuthError("UNAUTHENTICATED", "請先登入");
+  if (!u) throw new AuthError("UNAUTHENTICATED", tx.pleaseSignFirst);
   return u;
 }
 
 export async function requireRole(min: Role): Promise<SessionUser> {
   const u = await requireUser();
-  if (!atLeast(u.role, min)) throw new AuthError("FORBIDDEN", "權限不足");
+  if (!atLeast(u.role, min)) throw new AuthError("FORBIDDEN", tx.permissionDenied);
   return u;
 }
 
 export async function requirePermission(perm: Permission): Promise<SessionUser> {
   const u = await requireUser();
-  if (!can(u.role, perm)) throw new AuthError("FORBIDDEN", "權限不足");
+  if (!can(u.role, perm)) throw new AuthError("FORBIDDEN", tx.permissionDenied);
   return u;
 }

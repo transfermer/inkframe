@@ -1,9 +1,11 @@
+import { LANG_TAG, OG_LOCALE } from "@/i18n/locale";
+import tx from "@locale/app/(site)/posts/[slug]/page";
 import { Tag } from "@inkframe/ui";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CommentsIsland } from "@/components/comments/island";
 import { SiteHeader } from "@/components/site";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { fmtDate } from "@/lib/format";
 import { RenderHast } from "@/lib/mdx/render";
 import { getNavPagesCached, getPublicPostCached, getSettingsCached, siteBaseUrl } from "@/server/cached";
@@ -20,7 +22,7 @@ const abs = (base: string, u: string | null | undefined) => (!u ? undefined : u.
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = decodeURIComponent((await params).slug);
   const [post, s, base] = await Promise.all([getPublicPostCached(slug), getSettingsCached(), siteBaseUrl()]);
-  if (!post) return { title: "找不到文章" };
+  if (!post) return { title: tx.postNotFound };
   const title = post.seoTitle || post.title;
   const description = post.seoDescription || post.excerpt || s.site.description;
   const url = `${base}/posts/${post.slug}`;
@@ -32,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: { canonical: url },
     robots: post.visibility === "unlisted" ? { index: false, follow: true } : undefined,
     openGraph: {
-      type: "article", title, description, url, siteName: s.site.title, locale: "zh_TW",
+      type: "article", title, description, url, siteName: s.site.title, locale: OG_LOCALE,
       publishedTime: post.publishedAt ? new Date(post.publishedAt).toISOString() : undefined,
       modifiedTime: new Date(post.updatedAt).toISOString(),
       tags: post.tags.map((x) => x.name),
@@ -61,7 +63,7 @@ export default async function PostPage({ params }: Props) {
     author: post.author ? { "@type": "Person", name: post.author, url: post.authorGithub ? `https://github.com/${post.authorGithub}` : undefined } : undefined,
     publisher: { "@type": "Organization", name: settings.site.title },
     keywords: post.tags.map((x) => x.name).join(", ") || undefined,
-    inLanguage: "zh-Hant",
+    inLanguage: LANG_TAG,
   };
   // Auto-excerpts come from the first paragraph: only show a lede when it adds something.
   const showLede = !!post.excerpt && !(post.hast ?? "").includes(JSON.stringify(post.excerpt.slice(0, 40)).slice(1, -1));

@@ -1,3 +1,4 @@
+import tx from "@locale/app/admin/pages/new/page";
 import { ContentEditor } from "@/components/admin/content-editor";
 import { PageBuilderLoader } from "@/components/admin/page-builder-loader";
 import { builderOptions } from "@/server/builder-options";
@@ -6,14 +7,14 @@ import { requireUserPage } from "@/server/auth/session";
 
 export default async function NewPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const user = await requireUserPage();
-  if (!can(user.role, "page.manage")) return <div className="adm-body"><div className="err">權限不足</div></div>;
+  if (!can(user.role, "page.manage")) return <div className="adm-body"><div className="err">{tx.permissionDenied}</div></div>;
   if ((await searchParams).type === "blocks") {
     const { options, tz } = await builderOptions();
     const starter = JSON.stringify({
       v: 1,
       blocks: [
-        { id: "hero1", type: "hero", props: { kicker: "ABOUT", title: "新的區塊頁面", subtitle: "用左側的區塊組合這一頁。", image: "" } },
-        { id: "text1", type: "richtext", props: { source: "在這裡輸入文字。", hast: null } },
+        { id: "hero1", type: "hero", props: { kicker: "ABOUT", title: tx.newBlockPage, subtitle: tx.buildPageBlocksLeft, image: "" } },
+        { id: "text1", type: "richtext", props: { source: tx.typeTextHere, hast: null } },
       ],
     });
     return (

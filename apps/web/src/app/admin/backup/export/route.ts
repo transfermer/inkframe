@@ -1,3 +1,4 @@
+import tx from "@locale/app/admin/backup/export/route";
 import { NextResponse } from "next/server";
 import { AuthError, requirePermission } from "@/server/auth/session";
 import { audit } from "@/server/audit";
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
   const blobs = sp.get("blobs") === "1";
   if (sp.get("op") === "meta") {
     // audit first, so the exported audit_log already contains this download and the counts match the file
-    await audit({ action: "backup.download", entityType: "backup", label: "下載備份", summary: `${blobs ? "含媒體檔" : "不含媒體檔"}${sp.get("reason") === "pre-restore" ? " · 還原前自動備份" : ""}` });
+    await audit({ action: "backup.download", entityType: "backup", label: tx.downloadBackup, summary: `${blobs ? tx.mediaFiles : tx.withoutMediaFiles}${sp.get("reason") === "pre-restore" ? tx.preRestoreBackup : ""}` });
     const meta = await backupMeta(await getSettings(), blobs);
     return NextResponse.json(meta, { headers: NS });
   }

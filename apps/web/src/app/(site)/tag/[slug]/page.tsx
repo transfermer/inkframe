@@ -1,7 +1,8 @@
+import tx from "@locale/app/(site)/tag/[slug]/page";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PostRows, SiteHeader } from "@/components/site";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { getNavPagesCached, getSettingsCached, siteBaseUrl } from "@/server/cached";
 import { getTagBySlug, listPublishedPosts } from "@/server/queries";
 
@@ -14,8 +15,8 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = decodeURIComponent((await params).slug);
   const [c, base] = await Promise.all([getTagBySlug(slug), siteBaseUrl()]);
-  if (!c) return { title: "找不到標籤" };
-  return { title: `${t.site.tag}：${c.name}`, alternates: { canonical: `${base}/tag/${c.slug}`, types: { "application/rss+xml": `${base}/feed/tag/${c.slug}/rss`, "application/feed+json": `${base}/feed/tag/${c.slug}/json` } } };
+  if (!c) return { title: tx.tagNotFound };
+  return { title: tx.text(t.site.tag, c.name), alternates: { canonical: `${base}/tag/${c.slug}`, types: { "application/rss+xml": `${base}/feed/tag/${c.slug}/rss`, "application/feed+json": `${base}/feed/tag/${c.slug}/json` } } };
 }
 
 export default async function TagPage({ params }: Props) {

@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/admin/media-library";
 import { Button } from "@inkframe/ui";
 import { useRef, useState } from "react";
 import { fmtBytes } from "@/lib/format";
@@ -35,8 +36,8 @@ export function MediaLibrary({ initial, driver, keepGps = false }: { initial: Me
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) void upload(e.dataTransfer.files); }}
       >
-        <b>{busy ?? "拖放圖片到這裡，或點擊選擇檔案"}</b>
-        <div className="help">在瀏覽器內讀取 Exif（{keepGps ? "保留 GPS" : "不含 GPS"}）、縮放為 640 / 1280 / 1920 並壓縮為 WebP，再上傳到「{driver}」儲存。</div>
+        <b>{busy ?? tx.dropImagesHereClick}</b>
+        <div className="help">{tx.exifReadBrowserResized(keepGps ? tx.keepGps : tx.noGps, driver)}</div>
         <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
       </div>
       {error || msg ? <div className="err">{error || msg}</div> : null}
@@ -54,8 +55,8 @@ export function MediaLibrary({ initial, driver, keepGps = false }: { initial: Me
                 <input
                   className="input"
                   defaultValue={m.alt ?? ""}
-                  placeholder="替代文字 (alt)"
-                  aria-label="替代文字"
+                  placeholder={tx.altTextAlt}
+                  aria-label={tx.altText}
                   onBlur={async (e) => {
                     if (e.target.value === (m.alt ?? "")) return;
                     const r = await updateMediaAlt(m.id, e.target.value);
@@ -74,26 +75,26 @@ export function MediaLibrary({ initial, driver, keepGps = false }: { initial: Me
                     setTimeout(() => setCopied(null), 1500);
                   }}
                 >
-                  {copied === m.id ? "已複製" : `/m/${m.shortId}`}
+                  {copied === m.id ? tx.copied : `/m/${m.shortId}`}
                 </button>
                 <Button
                   small
                   ghost
                   onClick={async () => {
-                    if (!confirm("移至回收桶？在還原前，已引用的頁面會出現破圖。")) return;
+                    if (!confirm(tx.moveTrashPagesUse)) return;
                     const r = await deleteMedia(m.id);
                     if (r.ok) setItems((prev) => prev.filter((x) => x.id !== m.id));
                     else setMsg(r.error);
                   }}
                 >
-                  刪除
+                  {tx.delete}
                 </Button>
               </div>
             </div>
           );
         })}
       </div>
-      {!items.length ? <p className="help">還沒有媒體。</p> : null}
+      {!items.length ? <p className="help">{tx.noMediaYet}</p> : null}
     </>
   );
 }

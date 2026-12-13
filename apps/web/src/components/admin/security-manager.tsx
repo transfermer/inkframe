@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/admin/security-manager";
 import { Button, Dot } from "@inkframe/ui";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
@@ -13,15 +14,15 @@ type Rule = { id: number; field: string; op: string; value: string; action: stri
 type Ev = { id: number; at: number; kind: string; ip: string | null; country: string | null; path: string | null; ua: string | null; detail: string | null };
 type Trust = { identity: string; label: string | null; createdAt: number };
 
-const KIND: Record<string, string> = { ban: "封鎖名單", waf: "WAF 規則", rate: "頻率限制", pow: "驗證失敗", honeypot: "蜜罐", fast: "送出過快", keyword: "關鍵字", links: "連結過多" };
-const FIELD: Record<string, string> = { ua: "User-Agent", path: "路徑", country: "國家", ip: "IP" };
-const OP: Record<string, string> = { contains: "包含", equals: "等於", prefix: "開頭為", regex: "正規式" };
+const KIND: Record<string, string> = { ban: tx.banList, waf: tx.wafRule, rate: tx.rateLimit, pow: tx.verificationFailed, honeypot: tx.honeypot, fast: tx.submittedTooFast, keyword: tx.keyword, links: tx.tooManyLinks };
+const FIELD: Record<string, string> = { ua: "User-Agent", path: tx.path, country: tx.country, ip: "IP" };
+const OP: Record<string, string> = { contains: tx.contains, equals: tx.equals, prefix: tx.starts, regex: tx.regex };
 const EXP = [
-  { v: "1", l: "1 小時" },
-  { v: "24", l: "1 天" },
-  { v: "168", l: "7 天" },
-  { v: "720", l: "30 天" },
-  { v: "", l: "永久" },
+  { v: "1", l: tx.n1Hour },
+  { v: "24", l: tx.n1Day },
+  { v: "168", l: tx.n7Days },
+  { v: "720", l: tx.n30Days },
+  { v: "", l: tx.permanent },
 ];
 
 export function SecurityManager({ myIp, bans, rules, events, trust, settings, tz, stats }: {
@@ -40,7 +41,7 @@ export function SecurityManager({ myIp, bans, rules, events, trust, settings, tz
     start(async () => {
       setMsg(null);
       const r = await fn();
-      setMsg(r.ok ? { tone: "ok", text: ok } : { tone: "err", text: r.error ?? "失敗" });
+      setMsg(r.ok ? { tone: "ok", text: ok } : { tone: "err", text: r.error ?? tx.failed });
       router.refresh();
     });
 
@@ -49,13 +50,13 @@ export function SecurityManager({ myIp, bans, rules, events, trust, settings, tz
     const f = new FormData(ev.currentTarget);
     const value = String(f.get("value") ?? "");
     const hours = String(f.get("hours") ?? "");
-    run(() => addBan({ value, reason: String(f.get("reason") ?? ""), hours: hours ? Number(hours) : null }), `已封鎖 ${value}`);
+    run(() => addBan({ value, reason: String(f.get("reason") ?? ""), hours: hours ? Number(hours) : null }), tx.banned(value));
     ev.currentTarget.reset();
   }
   function onRule(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     const f = new FormData(ev.currentTarget);
-    run(() => addRule({ field: f.get("field") as RuleInput["field"], op: f.get("op") as RuleInput["op"], value: String(f.get("value") ?? ""), action: f.get("action") as RuleInput["action"], note: String(f.get("note") ?? "") }), "已新增規則");
+    run(() => addRule({ field: f.get("field") as RuleInput["field"], op: f.get("op") as RuleInput["op"], value: String(f.get("value") ?? ""), action: f.get("action") as RuleInput["action"], note: String(f.get("note") ?? "") }), tx.ruleAdded);
     ev.currentTarget.reset();
   }
   const num = (k: keyof AllSettings["security"]) => ({
@@ -68,124 +69,124 @@ export function SecurityManager({ myIp, bans, rules, events, trust, settings, tz
     <>
       {msg ? <div className={msg.tone} role="status">{msg.text}</div> : null}
       <div className="stats">
-        <div className="stat"><div className="v">{bans.filter((b) => !b.expiresAt || b.expiresAt > nowMs).length}</div><div className="k">生效中封鎖</div></div>
-        <div className="stat"><div className="v">{rules.filter((r) => r.enabled).length}</div><div className="k">啟用規則</div></div>
-        <div className="stat"><div className="v">{stats.day}</div><div className="k">24 小時攔截</div></div>
-        <div className="stat"><div className="v">{trust.length}</div><div className="k">信任的留言者</div></div>
+        <div className="stat"><div className="v">{bans.filter((b) => !b.expiresAt || b.expiresAt > nowMs).length}</div><div className="k">{tx.activeBans}</div></div>
+        <div className="stat"><div className="v">{rules.filter((r) => r.enabled).length}</div><div className="k">{tx.enabledRules}</div></div>
+        <div className="stat"><div className="v">{stats.day}</div><div className="k">{tx.blocked24H}</div></div>
+        <div className="stat"><div className="v">{trust.length}</div><div className="k">{tx.trustedCommenters}</div></div>
       </div>
 
       <div className="sec-grid2">
         <section>
-          <h2 style={{ marginTop: 0 }}>封鎖名單（IP / CIDR）</h2>
+          <h2 style={{ marginTop: 0 }}>{tx.banListIpCidr}</h2>
           <form className="form-row ban-form" onSubmit={onBan} style={{ marginBottom: 12 }}>
-            <input className="input" name="value" placeholder="203.0.113.7 或 203.0.113.0/24" aria-label="IP 或 CIDR" required style={{ width: 230 }} />
-            <input className="input" name="reason" placeholder="原因" aria-label="原因" style={{ width: 140 }} />
-            <select className="select" name="hours" aria-label="期限" defaultValue="720">{EXP.map((e) => <option key={e.l} value={e.v}>{e.l}</option>)}</select>
-            <Button small primary disabled={busy} type="submit">封鎖</Button>
+            <input className="input" name="value" placeholder={tx.n20301137} aria-label={tx.ipCidr} required style={{ width: 230 }} />
+            <input className="input" name="reason" placeholder={tx.reason} aria-label={tx.reason} style={{ width: 140 }} />
+            <select className="select" name="hours" aria-label={tx.duration} defaultValue="720">{EXP.map((e) => <option key={e.l} value={e.v}>{e.l}</option>)}</select>
+            <Button small primary disabled={busy} type="submit">{tx.ban}</Button>
           </form>
           <table className="tbl">
-            <thead><tr><th>對象</th><th>原因</th><th>到期</th><th /></tr></thead>
+            <thead><tr><th>{tx.target}</th><th>{tx.reason}</th><th>{tx.expires}</th><th /></tr></thead>
             <tbody>
               {bans.map((b) => {
                 const live = !b.expiresAt || b.expiresAt > nowMs;
                 return (
                   <tr key={b.id} className={live ? undefined : "muted"}>
-                    <td className="mono" style={{ textTransform: "none" }}><Dot tone={live ? "on" : "off"} />{b.value}{b.value === myIp ? "（你）" : ""}</td>
+                    <td className="mono" style={{ textTransform: "none" }}><Dot tone={live ? "on" : "off"} />{b.value}{b.value === myIp ? tx.you : ""}</td>
                     <td>{b.reason ?? "—"}</td>
-                    <td className="mono">{b.expiresAt ? (live ? fmtDate(b.expiresAt, "full", tz) : "已過期") : "永久"}</td>
-                    <td><button className="lnk" disabled={busy} onClick={() => run(() => removeBan(b.id), `已解除 ${b.value}`)}>解除</button></td>
+                    <td className="mono">{b.expiresAt ? (live ? fmtDate(b.expiresAt, "full", tz) : tx.expired) : tx.permanent}</td>
+                    <td><button className="lnk" disabled={busy} onClick={() => run(() => removeBan(b.id), tx.lifted(b.value))}>{tx.lift}</button></td>
                   </tr>
                 );
               })}
-              {!bans.length ? <tr><td colSpan={4} className="muted">沒有封鎖</td></tr> : null}
+              {!bans.length ? <tr><td colSpan={4} className="muted">{tx.noBans}</td></tr> : null}
             </tbody>
           </table>
 
-          <h2>WAF 規則</h2>
+          <h2>{tx.wafRule}</h2>
           <form className="form-row rule-form" onSubmit={onRule} style={{ marginBottom: 12 }}>
-            <select className="select" name="field" aria-label="欄位">{Object.entries(FIELD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-            <select className="select" name="op" aria-label="比對">{Object.entries(OP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-            <input className="input" name="value" placeholder="例：python-requests / TW / /wp-login" aria-label="比對值" required style={{ width: 200 }} />
-            <select className="select" name="action" aria-label="動作"><option value="block">封鎖</option><option value="challenge">提高驗證難度</option></select>
-            <input className="input" name="note" placeholder="備註" aria-label="備註" style={{ width: 110 }} />
-            <Button small primary disabled={busy} type="submit">新增</Button>
+            <select className="select" name="field" aria-label={tx.field}>{Object.entries(FIELD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <select className="select" name="op" aria-label={tx.match}>{Object.entries(OP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <input className="input" name="value" placeholder={tx.eGPythonRequests} aria-label={tx.matchValue} required style={{ width: 200 }} />
+            <select className="select" name="action" aria-label={tx.action}><option value="block">{tx.ban}</option><option value="challenge">{tx.raiseVerificationDifficulty}</option></select>
+            <input className="input" name="note" placeholder={tx.note} aria-label={tx.note} style={{ width: 110 }} />
+            <Button small primary disabled={busy} type="submit">{tx.add}</Button>
           </form>
           <table className="tbl">
-            <thead><tr><th>條件</th><th>動作</th><th>命中</th><th /></tr></thead>
+            <thead><tr><th>{tx.condition}</th><th>{tx.action}</th><th>{tx.hits}</th><th /></tr></thead>
             <tbody>
               {rules.map((r) => (
                 <tr key={r.id}>
                   <td><span className="mono">{FIELD[r.field]} {OP[r.op]}</span> <code className="mono" style={{ textTransform: "none" }}>{r.value}</code>{r.note ? <div className="help" style={{ marginTop: 2 }}>{r.note}</div> : null}</td>
-                  <td className="mono"><Dot tone={r.enabled ? (r.action === "block" ? "on" : "mid") : "off"} />{r.action === "block" ? "封鎖" : "提高難度"}{r.enabled ? "" : "（停用）"}</td>
+                  <td className="mono"><Dot tone={r.enabled ? (r.action === "block" ? "on" : "mid") : "off"} />{r.action === "block" ? tx.ban : tx.raiseDifficulty}{r.enabled ? "" : tx.disabled}</td>
                   <td className="mono">{r.hits}</td>
                   <td style={{ whiteSpace: "nowrap" }}>
-                    <button className="lnk" disabled={busy} onClick={() => run(() => toggleRule(r.id, !r.enabled), r.enabled ? "已停用" : "已啟用")}>{r.enabled ? "停用" : "啟用"}</button>{" "}
-                    <button className="lnk" disabled={busy} onClick={() => run(() => removeRule(r.id), "已刪除規則")}>刪除</button>
+                    <button className="lnk" disabled={busy} onClick={() => run(() => toggleRule(r.id, !r.enabled), r.enabled ? tx.disabled2 : tx.enabled)}>{r.enabled ? tx.disable : tx.enable}</button>{" "}
+                    <button className="lnk" disabled={busy} onClick={() => run(() => removeRule(r.id), tx.ruleDeleted)}>{tx.delete}</button>
                   </td>
                 </tr>
               ))}
-              {!rules.length ? <tr><td colSpan={4} className="muted">沒有規則。國家欄位取自 Cloudflare 的 CF-IPCountry。</td></tr> : null}
+              {!rules.length ? <tr><td colSpan={4} className="muted">{tx.noRulesCountryField}</td></tr> : null}
             </tbody>
           </table>
         </section>
 
         <section>
-          <h2 style={{ marginTop: 0 }}>留言與反垃圾設定</h2>
+          <h2 style={{ marginTop: 0 }}>{tx.commentAntiSpamSettings}</h2>
           <div className="box" style={{ padding: 16 }}>
-            <label className="fld"><span>全站留言</span><input type="checkbox" checked={cm.enabled} onChange={(e) => setCm({ ...cm, enabled: e.target.checked })} style={{ flex: "none" }} aria-label="全站留言" /><span className="muted" style={{ fontSize: 13 }}>{cm.enabled ? "開放" : "關閉"}</span></label>
+            <label className="fld"><span>{tx.siteWideComments}</span><input type="checkbox" checked={cm.enabled} onChange={(e) => setCm({ ...cm, enabled: e.target.checked })} style={{ flex: "none" }} aria-label={tx.siteWideComments} /><span className="muted" style={{ fontSize: 13 }}>{cm.enabled ? tx.open : tx.closed}</span></label>
             <label className="fld">
-              <span>審核模式</span>
-              <select value={cm.moderation} onChange={(e) => setCm({ ...cm, moderation: e.target.value as typeof cm.moderation })} aria-label="審核模式">
-                <option value="all">全部審核（信任者除外）</option>
-                <option value="known">曾通過審核者免審</option>
-                <option value="none">不審核，僅過濾垃圾</option>
+              <span>{tx.moderationMode}</span>
+              <select value={cm.moderation} onChange={(e) => setCm({ ...cm, moderation: e.target.value as typeof cm.moderation })} aria-label={tx.moderationMode}>
+                <option value="all">{tx.moderateAllExceptTrusted}</option>
+                <option value="known">{tx.skipAuthorsApprovedBefore}</option>
+                <option value="none">{tx.noModerationFilterSpam}</option>
               </select>
             </label>
             <div className="kv">
-              <label className="fld"><span>連結上限</span><input {...num("maxLinks")} aria-label="連結上限" /></label>
-              <label className="fld"><span>最短填寫秒數</span><input {...num("minFillSec")} aria-label="最短填寫秒數" /></label>
-              <label className="fld"><span>PoW 基本難度</span><input {...num("powBase")} aria-label="PoW 基本難度" /></label>
-              <label className="fld"><span>PoW 最高難度</span><input {...num("powMax")} aria-label="PoW 最高難度" /></label>
-              <label className="fld"><span>驗證有效（分）</span><input {...num("powTtlMin")} aria-label="驗證有效分鐘" /></label>
-              <label className="fld"><span>計數視窗（秒）</span><input {...num("rateWindowSec")} aria-label="計數視窗秒數" /></label>
-              <label className="fld"><span>留言／視窗</span><input {...num("commentLimit")} aria-label="留言頻率上限" /></label>
-              <label className="fld"><span>按讚／視窗</span><input {...num("likeLimit")} aria-label="按讚頻率上限" /></label>
-              <label className="fld"><span>驗證／視窗</span><input {...num("powLimit")} aria-label="驗證頻率上限" /></label>
-              <label className="fld"><span>事件保留（天）</span><input {...num("eventRetentionDays")} aria-label="事件保留天數" /></label>
+              <label className="fld"><span>{tx.linkLimit}</span><input {...num("maxLinks")} aria-label={tx.linkLimit} /></label>
+              <label className="fld"><span>{tx.minimumFillTimeSeconds}</span><input {...num("minFillSec")} aria-label={tx.minimumFillTimeSeconds} /></label>
+              <label className="fld"><span>{tx.powBaseDifficulty}</span><input {...num("powBase")} aria-label={tx.powBaseDifficulty} /></label>
+              <label className="fld"><span>{tx.powMaxDifficulty}</span><input {...num("powMax")} aria-label={tx.powMaxDifficulty} /></label>
+              <label className="fld"><span>{tx.challengeValidMin}</span><input {...num("powTtlMin")} aria-label={tx.challengeValidityMinutes} /></label>
+              <label className="fld"><span>{tx.countWindowSeconds}</span><input {...num("rateWindowSec")} aria-label={tx.countWindowSeconds2} /></label>
+              <label className="fld"><span>{tx.commentsWindow}</span><input {...num("commentLimit")} aria-label={tx.commentRateLimit} /></label>
+              <label className="fld"><span>{tx.likesWindow}</span><input {...num("likeLimit")} aria-label={tx.likeRateLimit} /></label>
+              <label className="fld"><span>{tx.verificationsWindow}</span><input {...num("powLimit")} aria-label={tx.verificationRateLimit} /></label>
+              <label className="fld"><span>{tx.eventRetentionDays}</span><input {...num("eventRetentionDays")} aria-label={tx.eventRetentionDays2} /></label>
             </div>
-            <label className="lbl">關鍵字黑名單（每行一個；/正規式/ 亦可）→ 命中者標為垃圾</label>
-            <textarea className="textarea" value={kw} onChange={(e) => setKw(e.target.value)} aria-label="關鍵字黑名單" placeholder={"例：\n博彩\n/viagra|cialis/"} />
-            <p className="help">PoW 難度以位元計：每 +1 位元，瀏覽器平均運算量加倍。可疑 UA、頻繁請求或命中「提高驗證難度」規則時自動加碼。</p>
+            <label className="lbl">{tx.keywordBlocklistOnePer}</label>
+            <textarea className="textarea" value={kw} onChange={(e) => setKw(e.target.value)} aria-label={tx.keywordBlocklist} placeholder={tx.eGCasinoViagra} />
+            <p className="help">{tx.powDifficultyBitsEach}</p>
             <div style={{ marginTop: 12 }}>
-              <Button primary disabled={busy} onClick={() => run(() => saveSecuritySettings({ security: { ...sec, keywords: kw.split("\n") }, comments: cm }), "設定已儲存")}>儲存設定</Button>
+              <Button primary disabled={busy} onClick={() => run(() => saveSecuritySettings({ security: { ...sec, keywords: kw.split("\n") }, comments: cm }), tx.settingsSaved)}>{tx.saveSettings}</Button>
             </div>
           </div>
 
-          <h2>信任的留言者</h2>
+          <h2>{tx.trustedCommenters}</h2>
           <table className="tbl">
-            <thead><tr><th>名稱</th><th>識別</th><th /></tr></thead>
+            <thead><tr><th>{tx.name}</th><th>{tx.identity}</th><th /></tr></thead>
             <tbody>
               {trust.map((x) => (
                 <tr key={x.identity}>
                   <td>{x.label ?? "—"}</td>
-                  <td className="mono" style={{ textTransform: "none" }}>{x.identity.startsWith("u:") ? "帳號" : "Email"} · {x.identity.slice(2, 12)}</td>
-                  <td><button className="lnk" disabled={busy} onClick={() => run(() => untrust(x.identity), "已取消信任")}>取消信任</button></td>
+                  <td className="mono" style={{ textTransform: "none" }}>{x.identity.startsWith("u:") ? tx.account : "Email"} · {x.identity.slice(2, 12)}</td>
+                  <td><button className="lnk" disabled={busy} onClick={() => run(() => untrust(x.identity), tx.untrusted)}>{tx.untrust}</button></td>
                 </tr>
               ))}
-              {!trust.length ? <tr><td colSpan={3} className="muted">在「評論」中對留言按「信任作者」即可加入。</td></tr> : null}
+              {!trust.length ? <tr><td colSpan={3} className="muted">{tx.useTrustAuthorComment}</td></tr> : null}
             </tbody>
           </table>
         </section>
       </div>
 
-      <h2>最近攔截事件</h2>
+      <h2>{tx.recentBlockedEvents}</h2>
       <div className="filters">
-        <span className="mono muted">共 {stats.total} 筆 · 保留 {settings.security.eventRetentionDays} 天（排程每小時清理）</span>
-        <Button small disabled={busy} onClick={() => run(() => runCleanup(), "已清理過期資料")}>立即清理</Button>
-        <Button small ghost disabled={busy} onClick={() => confirm("清空全部事件？") && run(() => clearEvents(), "已清空事件")}>清空</Button>
+        <span className="mono muted">{tx.entriesKeptDaysCleaned(stats.total, settings.security.eventRetentionDays)}</span>
+        <Button small disabled={busy} onClick={() => run(() => runCleanup(), tx.expiredDataCleanedUp)}>{tx.cleanUpNow}</Button>
+        <Button small ghost disabled={busy} onClick={() => confirm(tx.clearAllEvents) && run(() => clearEvents(), tx.eventsCleared)}>{tx.clear}</Button>
       </div>
       <table className="tbl ev-tbl">
-        <thead><tr><th>時間</th><th>類型</th><th>IP</th><th>路徑</th><th>細節</th><th /></tr></thead>
+        <thead><tr><th>{tx.time}</th><th>{tx.type}</th><th>IP</th><th>{tx.path}</th><th>{tx.details}</th><th /></tr></thead>
         <tbody>
           {events.map((e) => (
             <tr key={e.id}>
@@ -194,10 +195,10 @@ export function SecurityManager({ myIp, bans, rules, events, trust, settings, tz
               <td className="mono" style={{ textTransform: "none" }} title={e.ua ?? ""}>{e.ip ?? "—"}{e.country ? ` · ${e.country}` : ""}</td>
               <td className="mono" style={{ textTransform: "none" }}>{e.path ?? "—"}</td>
               <td style={{ fontSize: 13 }}>{e.detail ?? ""}</td>
-              <td>{e.ip && e.ip !== myIp && !bans.some((b) => b.value === e.ip) ? <button className="lnk" disabled={busy} onClick={() => run(() => addBan({ value: e.ip!, reason: KIND[e.kind] ?? e.kind, hours: 720 }), `已封鎖 ${e.ip}`)}>封鎖</button> : null}</td>
+              <td>{e.ip && e.ip !== myIp && !bans.some((b) => b.value === e.ip) ? <button className="lnk" disabled={busy} onClick={() => run(() => addBan({ value: e.ip!, reason: KIND[e.kind] ?? e.kind, hours: 720 }), tx.banned(e.ip))}>{tx.ban}</button> : null}</td>
             </tr>
           ))}
-          {!events.length ? <tr><td colSpan={6} className="muted">沒有事件</td></tr> : null}
+          {!events.length ? <tr><td colSpan={6} className="muted">{tx.noEvents}</td></tr> : null}
         </tbody>
       </table>
     </>

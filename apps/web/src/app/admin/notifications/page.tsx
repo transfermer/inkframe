@@ -1,6 +1,6 @@
 import { Top } from "@/components/admin/top";
 import { NotificationsList } from "@/components/notifications-list";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { requireUserPage } from "@/server/auth/session";
 import { listNotifications } from "@/server/notifications-query";
 import { getSettings } from "@/server/settings";

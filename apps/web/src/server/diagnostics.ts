@@ -1,3 +1,4 @@
+import tx from "@locale/server/diagnostics";
 import "server-only";
 import { sql } from "drizzle-orm";
 import { dayKey } from "./analytics";
@@ -22,18 +23,18 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; value?: T; 
 }
 
 export const SECRET_LIST: { name: string; purpose: string; need: "required" | "recommended" | "optional" }[] = [
-  { name: "CRON_SECRET", purpose: "排程（Cron Trigger）呼叫內部 /api/cron/publish", need: "required" },
-  { name: "POW_SECRET", purpose: "PoW 挑戰與 IP 雜湊的金鑰（未設定時使用資料庫產生的金鑰）", need: "recommended" },
-  { name: "SETUP_TOKEN", purpose: "首次建立管理員；建立後可移除", need: "optional" },
-  { name: "GITHUB_CLIENT_ID", purpose: "GitHub OAuth 登入", need: "optional" },
-  { name: "GITHUB_CLIENT_SECRET", purpose: "GitHub OAuth 登入", need: "optional" },
-  { name: "GITHUB_STORAGE_TOKEN", purpose: "GitHub 媒體儲存驅動", need: "optional" },
-  { name: "S3_ACCESS_KEY_ID", purpose: "S3 / R2 相容媒體儲存", need: "optional" },
-  { name: "S3_SECRET_ACCESS_KEY", purpose: "S3 / R2 相容媒體儲存", need: "optional" },
-  { name: "GITHUB_SYNC_TOKEN", purpose: "作品 ↔ GitHub repo 同步（私有 repo / 提高速率上限）", need: "optional" },
-  { name: "RESEND_API_KEY", purpose: "Email 訂閱與站長通知（Resend）", need: "optional" },
-  { name: "RESEND_FROM", purpose: "寄件地址（需為 Resend 驗證過的自有網域）", need: "optional" },
-  { name: "BACKUP_GITHUB_TOKEN", purpose: "自動備份推送到私有 GitHub repo", need: "optional" },
+  { name: "CRON_SECRET", purpose: tx.schedulerCronTriggerCalls, need: "required" },
+  { name: "POW_SECRET", purpose: tx.keyPowChallengesIp, need: "recommended" },
+  { name: "SETUP_TOKEN", purpose: tx.createsFirstAdminRemoved, need: "optional" },
+  { name: "GITHUB_CLIENT_ID", purpose: tx.githubOauthSign, need: "optional" },
+  { name: "GITHUB_CLIENT_SECRET", purpose: tx.githubOauthSign, need: "optional" },
+  { name: "GITHUB_STORAGE_TOKEN", purpose: tx.githubMediaStorageDriver, need: "optional" },
+  { name: "S3_ACCESS_KEY_ID", purpose: tx.s3R2CompatibleMedia, need: "optional" },
+  { name: "S3_SECRET_ACCESS_KEY", purpose: tx.s3R2CompatibleMedia, need: "optional" },
+  { name: "GITHUB_SYNC_TOKEN", purpose: tx.worksGithubRepoSync, need: "optional" },
+  { name: "RESEND_API_KEY", purpose: tx.emailSubscriptionsOwnerNotifications, need: "optional" },
+  { name: "RESEND_FROM", purpose: tx.senderAddressMustOwn, need: "optional" },
+  { name: "BACKUP_GITHUB_TOKEN", purpose: tx.automaticBackupPushesPrivate, need: "optional" },
 ];
 
 export async function gatherDiagnostics(settings: AllSettings) {
@@ -48,33 +49,33 @@ export async function gatherDiagnostics(settings: AllSettings) {
   // ── reachability ──
   const checks: Check[] = [];
   const d1 = await timed(() => db.get<{ x: number }>(sql`SELECT 1 AS x`));
-  checks.push({ name: platform.name === "cloudflare" ? "D1（DB）" : "SQLite", ok: !d1.error, detail: d1.error ?? "SELECT 1 正常", ms: d1.ms });
+  checks.push({ name: platform.name === "cloudflare" ? tx.d1Db : "SQLite", ok: !d1.error, detail: d1.error ?? tx.select1Ok, ms: d1.ms });
   if (platform.name === "cloudflare") {
     const kv = envRec.NEXT_INC_CACHE_KV as { get(k: string): Promise<string | null> } | undefined;
     if (kv) {
       const r = await timed(() => kv.get("__inkframe_diag_probe"));
-      checks.push({ name: "KV（ISR 快取）", ok: !r.error, detail: r.error ?? "讀取正常（只讀，不寫入）", ms: r.ms });
-    } else checks.push({ name: "KV（ISR 快取）", ok: false, detail: "未綁定 NEXT_INC_CACHE_KV" });
-  } else checks.push({ name: "KV（ISR 快取）", ok: null, detail: "Node 版不使用 KV（快取在本機檔案系統）" });
+      checks.push({ name: tx.kvIsrCache, ok: !r.error, detail: r.error ?? tx.readOkReadOnly, ms: r.ms });
+    } else checks.push({ name: tx.kvIsrCache, ok: false, detail: tx.nextIncCacheKv });
+  } else checks.push({ name: tx.kvIsrCache, ok: null, detail: tx.nodeBuildDoesntUse });
   const driver = settings.storage.driver || env.STORAGE_DRIVER || "github";
   let storageOk: boolean | null = true;
   let storageDetail = "";
   if (driver === "d1") {
     const r = await timed(() => db.get<{ n: number; b: number }>(sql`SELECT count(*) AS n, coalesce(sum(length(data)), 0) AS b FROM media_blobs`));
     storageOk = !r.error;
-    storageDetail = r.error ?? `media_blobs ${r.value?.n ?? 0} 個檔案 · ${(Number(r.value?.b ?? 0) / 1048576).toFixed(1)} MB`;
+    storageDetail = r.error ?? tx.mediaBlobsFilesMb(r.value?.n ?? 0, (Number(r.value?.b ?? 0) / 1048576).toFixed(1));
   } else if (driver === "github") {
     storageOk = !!(env.GITHUB_STORAGE_TOKEN && settings.storage.github.owner && settings.storage.github.repo);
-    storageDetail = storageOk ? `${settings.storage.github.owner}/${settings.storage.github.repo}@${settings.storage.github.branch}` : "缺少 GITHUB_STORAGE_TOKEN 或 owner / repo 設定";
+    storageDetail = storageOk ? `${settings.storage.github.owner}/${settings.storage.github.repo}@${settings.storage.github.branch}` : tx.missingGithubStorageToken;
   } else if (driver === "s3") {
     storageOk = !!(env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY && settings.storage.s3.bucket);
-    storageDetail = storageOk ? `${settings.storage.s3.bucket} @ ${settings.storage.s3.endpoint || "(預設)"}` : "缺少 S3 金鑰或 bucket 設定";
+    storageDetail = storageOk ? `${settings.storage.s3.bucket} @ ${settings.storage.s3.endpoint || tx.default}` : tx.missingS3KeysBucket;
   } else if (driver === "local") {
     const disk = await platform.getLocalDisk();
     storageOk = !!disk;
-    storageDetail = disk ? "本機磁碟（Node / Docker）" : "此執行環境沒有本機磁碟";
+    storageDetail = disk ? tx.localDiskNodeDocker : tx.noLocalDiskRuntime;
   }
-  checks.push({ name: `媒體儲存（${driver}）`, ok: storageOk, detail: storageDetail });
+  checks.push({ name: tx.mediaStorage(driver), ok: storageOk, detail: storageDetail });
 
   // ── schema ──
   const mig = await timed(async () => {
@@ -132,7 +133,7 @@ export async function gatherDiagnostics(settings: AllSettings) {
       cfVersion: ver?.id ?? null,
       cfTag: ver?.tag || null,
       cfTimestamp: ver?.timestamp ?? null,
-      runtime: platform.name === "cloudflare" ? `Cloudflare Workers（${typeof navigator !== "undefined" ? navigator.userAgent : "workerd"}）` : `Node.js ${typeof process !== "undefined" ? process.version : "?"}`,
+      runtime: platform.name === "cloudflare" ? tx.cloudflareWorkers(typeof navigator !== "undefined" ? navigator.userAgent : "workerd") : `Node.js ${typeof process !== "undefined" ? process.version : "?"}`,
       target: process.env.INKFRAME_TARGET ?? platform.name,
       schema: { applied: Number(mig.value?.n ?? 0), last: mig.value?.last ?? null, expected: SCHEMA_TAG, error: mig.error ?? null },
       siteUrl: settings.site.url || env.SITE_URL || "",

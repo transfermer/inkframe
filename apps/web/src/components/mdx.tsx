@@ -1,3 +1,4 @@
+import tx from "@locale/components/mdx";
 import type { ReactNode } from "react";
 
 /** Server-rendered whitelisted MDX components (keyed by their hast tag). */
@@ -16,7 +17,7 @@ function Callout({ title, children }: { title?: string; type?: string; children?
     <aside className="mdx-callout">
       <div className="t">
         <span className="dot" />
-        {title ?? "提示"}
+        {title ?? tx.tip}
       </div>
       <div>{children}</div>
     </aside>

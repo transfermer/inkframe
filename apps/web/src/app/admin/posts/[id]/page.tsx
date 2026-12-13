@@ -1,3 +1,4 @@
+import tx from "@locale/app/admin/posts/[id]/page";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { ContentEditor } from "@/components/admin/content-editor";
@@ -17,9 +18,9 @@ export default async function EditPost({ params }: { params: Promise<{ id: strin
   const db = await getDb();
   const post = await db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) notFound();
-  if (post.deletedAt) return <div className="adm-body"><div className="err">此文章已移至回收桶。</div><p style={{ marginTop: 12 }}><a className="btn sm" href="/admin/trash">前往回收桶還原 →</a></p></div>;
+  if (post.deletedAt) return <div className="adm-body"><div className="err">{tx.postHasBeenMoved}</div><p style={{ marginTop: 12 }}><a className="btn sm" href="/admin/trash">{tx.restoreFromTrash}</a></p></div>;
   if (!canOn(user, "edit", post.authorId)) {
-    return <div className="adm-body"><div className="err">你沒有編輯此文章的權限。</div></div>;
+    return <div className="adm-body"><div className="err">{tx.dontHavePermissionEdit}</div></div>;
   }
   const showViews = can(user.role, "analytics.view") && post.status === "published";
   const [cats, tagRows, revs, og, views] = await Promise.all([

@@ -1,3 +1,4 @@
+import tx from "@locale/app/api/comment/route";
 import type { PowSolution } from "@/lib/pow";
 import { getCurrentUser } from "@/server/auth/session";
 import { submitComment } from "@/server/comments";
@@ -16,19 +17,19 @@ type Body = { postId?: number; parentId?: number | null; name?: string; email?: 
  */
 export async function POST(req: Request) {
   const g = await guard("/api/comment");
-  if (!g.ok) return json({ error: "你的連線已被封鎖" }, 403);
+  if (!g.ok) return json({ error: tx.connectionHasBeenBlocked }, 403);
   if (!sameOrigin(req)) return json({ error: "Forbidden" }, 403);
   const sec = g.settings.security;
   const rl = await rateLimit(`comment:${g.ctx.ip}`, sec.commentLimit, sec.rateWindowSec);
   if (!rl.ok) {
     logEvent("rate", g.ctx, "comment");
-    return json({ error: `留言太頻繁，請 ${Math.ceil(rl.retryAfter / 60)} 分鐘後再試` }, 429, { "Retry-After": String(rl.retryAfter) });
+    return json({ error: tx.tooManyCommentsTry(Math.ceil(rl.retryAfter / 60)) }, 429, { "Retry-After": String(rl.retryAfter) });
   }
   const b = await readJson<Body>(req);
-  if (!b || !Number.isInteger(b.postId)) return json({ error: "資料格式錯誤" }, 400);
+  if (!b || !Number.isInteger(b.postId)) return json({ error: tx.invalidData }, 400);
   if (b.website) {
     logEvent("honeypot", g.ctx, `post ${b.postId}`);
-    return json({ error: "提交失敗" }, 400);
+    return json({ error: tx.submitFailed }, 400);
   }
   const v = await verifySolution(b.pow, `post-${b.postId}`, sec.minFillSec * 1000);
   if (!v.ok) {

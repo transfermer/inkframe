@@ -1,3 +1,4 @@
+import tx from "@locale/app/feed/[kind]/[slug]/[format]/route";
 import { getSettingsCached, siteBaseUrl } from "@/server/cached";
 import { renderFeed } from "@/server/feeds";
 import { getCategoryBySlug, getTagBySlug, listFeedPosts } from "@/server/queries";
@@ -20,6 +21,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ kind: string; 
   if (!term) return new Response("Not found", { status: 404 });
   const [s, base] = await Promise.all([getSettingsCached(), siteBaseUrl()]);
   const posts = await listFeedPosts(20, kind === "category" ? { categoryId: term.id } : { tagId: term.id });
-  const label = kind === "category" ? `分類：${term.name}` : `標籤：${term.name}`;
+  const label = kind === "category" ? tx.category(term.name) : tx.tag(term.name);
   return renderFeed(format as "rss" | "atom" | "json", { title: `${s.site.title} · ${label}`, description: s.site.description, base, selfPath: `/feed/${kind}/${encodeURIComponent(slug)}/${format}`, homePath: `/${kind}/${encodeURIComponent(slug)}` }, posts);
 }

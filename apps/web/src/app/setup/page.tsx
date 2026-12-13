@@ -1,3 +1,4 @@
+import tx from "@locale/app/setup/page";
 import { Logo } from "@inkframe/ui";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -5,7 +6,7 @@ import { SetupForm } from "@/components/setup-form";
 import { hasAnyUser } from "@/server/auth/setup";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "初始化", robots: { index: false } };
+export const metadata: Metadata = { title: tx.setup, robots: { index: false } };
 
 export default async function SetupPage() {
   if (await hasAnyUser()) redirect("/login");
@@ -13,8 +14,8 @@ export default async function SetupPage() {
     <div className="auth">
       <div className="card">
         <Logo />
-        <h1>初始化 INKFRAME</h1>
-        <p className="help">輸入部署時設定的 SETUP_TOKEN 以建立第一位管理員。完成後此頁面會自動停用。</p>
+        <h1>{tx.setUpInkframe}</h1>
+        <p className="help">{tx.enterSetupTokenSet}</p>
         <SetupForm />
       </div>
     </div>

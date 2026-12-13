@@ -1,4 +1,5 @@
 /** Whitelisted MDX components. Anything else in MDX source is rendered inert. */
+import tx from "@locale/lib/mdx/registry";
 export type MdxComponentDef = {
   /** hast tag name the component compiles to (sanitizer + renderer key) */
   tag: string;
@@ -10,10 +11,10 @@ export type MdxComponentDef = {
 };
 
 export const MDX_COMPONENTS = {
-  Note: { tag: "mdx-note", props: ["title", "type"], hasChildren: true, label: "Note 註記", defaults: {} },
-  Callout: { tag: "mdx-callout", props: ["title", "type"], hasChildren: true, label: "Callout 提示框", defaults: { title: "提示" } },
-  Figure: { tag: "mdx-figure", props: ["src", "alt", "caption"], hasChildren: false, label: "Figure 圖說", defaults: { src: "", alt: "", caption: "" } },
-  GitHubRepo: { tag: "mdx-github-repo", props: ["repo", "description", "language", "stars"], hasChildren: false, label: "GitHubRepo 專案卡", defaults: { repo: "owner/name" } },
+  Note: { tag: "mdx-note", props: ["title", "type"], hasChildren: true, label: tx.note, defaults: {} },
+  Callout: { tag: "mdx-callout", props: ["title", "type"], hasChildren: true, label: tx.callout, defaults: { title: tx.tip } },
+  Figure: { tag: "mdx-figure", props: ["src", "alt", "caption"], hasChildren: false, label: tx.figure, defaults: { src: "", alt: "", caption: "" } },
+  GitHubRepo: { tag: "mdx-github-repo", props: ["repo", "description", "language", "stars"], hasChildren: false, label: tx.githubrepoCard, defaults: { repo: "owner/name" } },
 } as const satisfies Record<string, MdxComponentDef>;
 
 export type MdxComponentName = keyof typeof MDX_COMPONENTS;

@@ -1,5 +1,7 @@
 "use server";
 
+import { LANG_TAG } from "@/i18n/locale";
+import tx from "@locale/server/actions/settings";
 import { requirePermission } from "../auth/session";
 import { revalidateContent } from "../revalidate";
 import { saveSettings, type AllSettings, type SettingsKey } from "../settings";
@@ -16,21 +18,21 @@ const num = (v: unknown, min: number, max: number, dflt: number) => {
 export async function saveSettingsAction<K extends SettingsKey>(key: K, value: AllSettings[K]) {
   return act(async () => {
     await requirePermission("settings.manage");
-    if (!["site", "social", "storage", "media", "trash", "links", "works", "photos", "nav", "subscribe", "notify", "analytics", "backup"].includes(key)) throw new UserError("未知設定");
+    if (!["site", "social", "storage", "media", "trash", "links", "works", "photos", "nav", "subscribe", "notify", "analytics", "backup"].includes(key)) throw new UserError(tx.unknownSetting);
     const prev = (await getSettings())[key];
     let clean: unknown = value;
     if (key === "site") {
       const v = value as AllSettings["site"];
-      if (v.url && !/^https?:\/\/[^\s]+$/.test(v.url)) throw new UserError("網站網址格式不正確");
+      if (v.url && !/^https?:\/\/[^\s]+$/.test(v.url)) throw new UserError(tx.invalidSiteUrl);
       clean = {
         title: str(v.title, 80), description: str(v.description, 300), url: str(v.url, 200).replace(/\/$/, ""),
         heroTitle: str(v.heroTitle, 120), heroIntro: str(v.heroIntro, 300), issue: str(v.issue, 30),
-        timezone: str(v.timezone, 60) || "Asia/Taipei", language: str(v.language, 20) || "zh-Hant",
+        timezone: str(v.timezone, 60) || "Asia/Taipei", language: str(v.language, 20) || LANG_TAG,
       };
       try {
         new Intl.DateTimeFormat("en", { timeZone: (clean as { timezone: string }).timezone });
       } catch {
-        throw new UserError("時區名稱不正確");
+        throw new UserError(tx.invalidTimeZoneName);
       }
     }
     if (key === "media") {
@@ -39,7 +41,7 @@ export async function saveSettingsAction<K extends SettingsKey>(key: K, value: A
     }
     if (key === "storage") {
       const v = value as AllSettings["storage"];
-      if (v.driver && !["github", "s3", "local", "d1"].includes(v.driver)) throw new UserError("未知儲存驅動");
+      if (v.driver && !["github", "s3", "local", "d1"].includes(v.driver)) throw new UserError(tx.unknownStorageDriver);
       clean = {
         driver: v.driver,
         github: { owner: str(v.github?.owner, 100), repo: str(v.github?.repo, 100), branch: str(v.github?.branch, 100) || "main", dir: str(v.github?.dir, 100) },
@@ -73,7 +75,7 @@ export async function saveSettingsAction<K extends SettingsKey>(key: K, value: A
     if (key === "notify") {
       const v = value as AllSettings["notify"];
       const email = str(v.ownerEmail, 200).trim();
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError("Email 格式不正確");
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserError(tx.invalidEmailAddress);
       clean = { emailOwner: !!v.emailOwner, ownerEmail: email };
     }
     if (key === "analytics") {
@@ -83,11 +85,11 @@ export async function saveSettingsAction<K extends SettingsKey>(key: K, value: A
     if (key === "backup") {
       const v = value as AllSettings["backup"];
       const repo = str(v.repo, 140).trim();
-      if (repo && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) throw new UserError("備份 repo 格式應為 owner/name");
+      if (repo && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) throw new UserError(tx.backupRepoMustOwner);
       const branch = str(v.branch, 100).trim() || "main";
-      if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.includes("..")) throw new UserError("分支名稱不正確");
+      if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.includes("..")) throw new UserError(tx.invalidBranchName);
       const dir = str(v.dir, 100).trim().replace(/^\/+|\/+$/g, "");
-      if (dir && (!/^[A-Za-z0-9._/-]+$/.test(dir) || dir.includes(".."))) throw new UserError("資料夾名稱不正確");
+      if (dir && (!/^[A-Za-z0-9._/-]+$/.test(dir) || dir.includes(".."))) throw new UserError(tx.invalidFolderName);
       clean = { enabled: !!v.enabled, repo, branch, dir, intervalHours: num(v.intervalHours, 1, 24 * 30, 24), includeMedia: !!v.includeMedia };
     }
     await saveSettings(key, clean as AllSettings[K]);
@@ -98,7 +100,7 @@ export async function saveSettingsAction<K extends SettingsKey>(key: K, value: A
       const { revalidateSection } = await import("../revalidate");
       await revalidateSection("links");
     }
-    await audit({ action: "settings.update", entityType: "settings", entityId: key, label: `設定：${key}`, before: prev as unknown as Record<string, unknown>, after: clean as Record<string, unknown> });
+    await audit({ action: "settings.update", entityType: "settings", entityId: key, label: tx.settings(key), before: prev as unknown as Record<string, unknown>, after: clean as Record<string, unknown> });
     return null;
   });
 }
@@ -109,7 +111,7 @@ export async function revalidateAll() {
     revalidateContent();
     const { purgeSearchIndex } = await import("../revalidate");
     purgeSearchIndex();
-    await audit({ action: "site.revalidate", entityType: "site", label: "重新生成全站" });
+    await audit({ action: "site.revalidate", entityType: "site", label: tx.regenerateFullSite });
     return { at: Date.now() };
   });
 }

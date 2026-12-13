@@ -7,6 +7,7 @@
  * The server never renders images (Workers CPU budget).
  */
 
+import tx from "@locale/lib/client/og";
 const W = 1200;
 const H = 630;
 const INK = "#111111";
@@ -52,7 +53,7 @@ async function ensureFonts(title: string, site: string, meta: string) {
 }
 
 export async function renderOgCard(input: OgInput): Promise<Blob> {
-  const title = input.title.trim() || "未命名";
+  const title = input.title.trim() || tx.untitled;
   const site = (input.site || "INKFRAME").trim();
   const meta = (input.meta ?? "").toUpperCase();
   const host = (input.host ?? "").toUpperCase();
@@ -121,14 +122,14 @@ export async function renderOgCard(input: OgInput): Promise<Blob> {
   ctx.fillText(meta, 64, H - 52);
 
   const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.9));
-  if (!blob) throw new Error("無法產生 OG 圖片");
+  if (!blob) throw new Error(tx.couldntGenerateOgImage);
   return blob;
 }
 
 /** FormData for the existing uploadMedia Server Action (single 1200 px JPEG variant). */
 export function ogUploadForm(blob: Blob, slug: string, title: string) {
   const fd = new FormData();
-  fd.set("meta", JSON.stringify({ name: `og-${slug || "post"}.jpg`, width: W, height: H, alt: `${title}（OG 圖片）`, exif: null, widths: [W], mime: "image/jpeg" }));
+  fd.set("meta", JSON.stringify({ name: `og-${slug || "post"}.jpg`, width: W, height: H, alt: tx.ogImage(title), exif: null, widths: [W], mime: "image/jpeg" }));
   fd.append("variant", new File([blob], `${W}.jpg`, { type: "image/jpeg" }));
   return fd;
 }

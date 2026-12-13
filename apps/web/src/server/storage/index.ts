@@ -1,3 +1,4 @@
+import tx from "@locale/server/storage/index";
 import "server-only";
 import { eq } from "drizzle-orm";
 import { AwsClient } from "aws4fetch";
@@ -26,8 +27,8 @@ function toBase64(data: Uint8Array) {
 
 /** Default driver: commit files to a GitHub repo via the contents API (fine-grained token, Contents: read & write). */
 function githubAdapter(cfg: StorageSettings["github"], token: string | undefined): StorageAdapter {
-  if (!cfg.owner || !cfg.repo) throw new StorageConfigError("GitHub 儲存尚未設定 owner / repo");
-  if (!token) throw new StorageConfigError("缺少環境變數 GITHUB_STORAGE_TOKEN");
+  if (!cfg.owner || !cfg.repo) throw new StorageConfigError(tx.githubStorageOwnerRepo);
+  if (!token) throw new StorageConfigError(tx.missingEnvironmentVariableGithub);
   const base = `https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/contents/`;
   const branch = cfg.branch || "main";
   const full = (key: string) => [cfg.dir?.replace(/^\/|\/$/g, ""), key].filter(Boolean).join("/");
@@ -45,7 +46,7 @@ function githubAdapter(cfg: StorageSettings["github"], token: string | undefined
         headers: { ...h(), "Content-Type": "application/json" },
         body: JSON.stringify({ message: `media: ${key}`, content: toBase64(data), branch }),
       });
-      if (!res.ok) throw new Error(`GitHub 上傳失敗 ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      if (!res.ok) throw new Error(tx.githubUploadFailed(res.status, (await res.text()).slice(0, 200)));
       return {};
     },
     async get(key) {
@@ -67,15 +68,15 @@ function githubAdapter(cfg: StorageSettings["github"], token: string | undefined
 
 /** S3-compatible (R2 / B2 / OSS / MinIO). Path-style requests signed with aws4fetch. */
 function s3Adapter(cfg: StorageSettings["s3"], env: AppEnv): StorageAdapter {
-  if (!cfg.endpoint || !cfg.bucket) throw new StorageConfigError("S3 儲存尚未設定 endpoint / bucket");
-  if (!env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) throw new StorageConfigError("缺少 S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY");
+  if (!cfg.endpoint || !cfg.bucket) throw new StorageConfigError(tx.s3StorageEndpointBucket);
+  if (!env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY) throw new StorageConfigError(tx.missingS3AccessKey);
   const client = new AwsClient({ accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY, service: "s3", region: cfg.region || "auto" });
   const url = (key: string) => `${cfg.endpoint.replace(/\/$/, "")}/${cfg.bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
   return {
     driver: "s3",
     async put(key, data, mime) {
       const res = await client.fetch(url(key), { method: "PUT", body: data as unknown as BodyInit, headers: { "Content-Type": mime } });
-      if (!res.ok) throw new Error(`S3 上傳失敗 ${res.status}`);
+      if (!res.ok) throw new Error(tx.s3UploadFailed(res.status));
       return { url: cfg.publicBaseUrl ? `${cfg.publicBaseUrl.replace(/\/$/, "")}/${key}` : undefined };
     },
     async get(key) {
@@ -114,7 +115,7 @@ function dbAdapter(): StorageAdapter {
 
 async function localAdapter(): Promise<StorageAdapter> {
   const disk = await platform.getLocalDisk();
-  if (!disk) throw new StorageConfigError("本機磁碟儲存只在 Docker / Node 模式可用");
+  if (!disk) throw new StorageConfigError(tx.localDiskStorageOnly);
   return {
     driver: "local",
     async put(key, data, mime) {

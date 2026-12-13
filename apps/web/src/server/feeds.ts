@@ -1,3 +1,4 @@
+import { LANG_TAG } from "@/i18n/locale";
 import "server-only";
 import type { Element, Root } from "hast";
 import { toHtml } from "hast-util-to-html";
@@ -52,7 +53,7 @@ export function renderFeed(format: "rss" | "atom" | "json", m: FeedMeta, posts: 
   if (format === "json") {
     const body = {
       version: "https://jsonfeed.org/version/1.1",
-      title, description: desc, home_page_url: home, feed_url: self, language: "zh-Hant",
+      title, description: desc, home_page_url: home, feed_url: self, language: LANG_TAG,
       items: posts.map((p) => ({
         id: link(p.slug), url: link(p.slug), title: p.title, summary: p.excerpt ?? undefined,
         content_html: hastToFeedHtml(p.hast, base),
@@ -73,7 +74,7 @@ export function renderFeed(format: "rss" | "atom" | "json", m: FeedMeta, posts: 
       )
       .join("\n");
     return new Response(
-      `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="zh-Hant"><title>${esc(title)}</title><subtitle>${esc(desc)}</subtitle>` +
+      `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${LANG_TAG}"><title>${esc(title)}</title><subtitle>${esc(desc)}</subtitle>` +
         `<link href="${esc(self)}" rel="self"/><link href="${esc(home)}"/><id>${esc(home)}</id><updated>${updated}</updated>\n${entries}\n</feed>\n`,
       { headers: { "Content-Type": "application/atom+xml; charset=utf-8" } },
     );
@@ -87,7 +88,7 @@ export function renderFeed(format: "rss" | "atom" | "json", m: FeedMeta, posts: 
     .join("\n");
   return new Response(
     `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom"><channel>` +
-      `<title>${esc(title)}</title><link>${esc(home)}</link><description>${esc(desc)}</description><language>zh-Hant</language>` +
+      `<title>${esc(title)}</title><link>${esc(home)}</link><description>${esc(desc)}</description><language>${LANG_TAG}</language>` +
       `<atom:link href="${esc(self)}" rel="self" type="application/rss+xml"/><lastBuildDate>${new Date().toUTCString()}</lastBuildDate>\n${items}\n</channel></rss>\n`,
     { headers: { "Content-Type": "application/rss+xml; charset=utf-8" } },
   );

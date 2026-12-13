@@ -1,14 +1,15 @@
+import tx from "@locale/app/admin/taxonomy/page";
 import { sql } from "drizzle-orm";
 import { Top } from "@/components/admin/top";
 import { TaxonomyManager } from "@/components/admin/taxonomy-manager";
-import { t } from "@/i18n/zh-Hant";
+import t from "@locale/common";
 import { can } from "@/lib/rbac";
 import { requireUserPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 
 export default async function TaxonomyPage() {
   const user = await requireUserPage();
-  if (!can(user.role, "taxonomy.manage")) return <div className="adm-body"><div className="err">權限不足：需要「編輯」以上角色。</div></div>;
+  if (!can(user.role, "taxonomy.manage")) return <div className="adm-body"><div className="err">{tx.permissionDeniedRequiresEditor}</div></div>;
   const db = await getDb();
   const [cats, tags] = await Promise.all([
     db.all<{ id: number; name: string; slug: string; parentId: number | null; description: string | null; sort: number; count: number }>(

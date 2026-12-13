@@ -1,3 +1,5 @@
+import { LANG_TAG } from "@/i18n/locale";
+
 export const DEFAULT_TZ = "Asia/Taipei";
 
 export function fmtDate(ms: number | null | undefined, style: "md" | "ymd" | "full" = "ymd", tz = DEFAULT_TZ) {
@@ -14,7 +16,7 @@ export function fmtDate(ms: number | null | undefined, style: "md" | "ymd" | "fu
 
 export function fmtTime(ms: number | null | undefined, tz = DEFAULT_TZ) {
   if (!ms) return "—";
-  return new Intl.DateTimeFormat("zh-Hant", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ms));
+  return new Intl.DateTimeFormat(LANG_TAG, { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ms));
 }
 
 export function fmtBytes(n: number) {

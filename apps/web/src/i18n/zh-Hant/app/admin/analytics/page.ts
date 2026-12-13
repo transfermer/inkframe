@@ -1,0 +1,42 @@
+/** UI strings for src/app/admin/analytics/page (Traditional Chinese). Must match the English file key for key. */
+import type en from "../../../../en/app/admin/analytics/page";
+
+const zh: typeof en = {
+  desktop: "桌機",
+  mobile: "手機",
+  tablet: "平板",
+  unknown: "未知",
+  new: "新",
+  views: "瀏覽",
+  unique: "不重複",
+  noDataPeriod: "這段期間沒有資料",
+  permissionDeniedAnalyticsLimited: "權限不足：統計僅限管理員與編輯。",
+  home: "首頁",
+  text: (a: unknown) => `～ ${a} ·`,
+  analyticsOffSiteSends: "統計已關閉：前台不送出瀏覽紀錄。可在下方設定開啟。",
+  n1Year: "一年",
+  days: (a: unknown) => `${a} 天`,
+  startDate: "開始日期",
+  text2: "～",
+  endDate: "結束日期",
+  apply: "套用",
+  uniqueVisitorsDailySum: "不重複訪客（每日加總）",
+  pagesPerVisitor: "每位訪客頁數",
+  direct: "直接造訪",
+  topPages: "熱門頁面",
+  page: "頁面",
+  referrers: "來源網站",
+  source: "來源",
+  directNotProvided: "直接造訪 / 未提供",
+  countriesRegions: "國家 / 地區",
+  country: "國家",
+  devicesBrowsers: "裝置與瀏覽器",
+  device: "裝置",
+  browser: "瀏覽器",
+  analyticsSettings: "統計設定",
+  onlyAdminsSettingsPermission: "只有具「設定」權限的管理員可以修改。",
+  howWorks: "運作方式",
+  readerPagesStayStatically: (a: unknown) => `前台頁面維持靜態快取；瀏覽器在載入後以 sendBeacon 送出一筆（路徑 + 來源網址）。伺服器過濾機器人、限制頻率，只寫入每日計數器，不設 Cookie、不存 IP。 不重複訪客以「每日更換的加鹽雜湊」計算，跨日的數字是每日不重複訪客的加總。日期以網站時區（${a}）計算。`,
+};
+
+export default zh;

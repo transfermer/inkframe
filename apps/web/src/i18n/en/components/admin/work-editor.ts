@@ -1,0 +1,33 @@
+/** UI strings for src/components/admin/work-editor (English — the source of truth for the shape). */
+const en = {
+  syncGithubNow: "Sync GitHub now",
+  syncedChanged: (a: unknown, b: unknown) => `Synced ${a}, ${b} changed`,
+  workPublished: "Work published",
+  draftSaved: "Draft saved",
+  title: "Title",
+  slug: "Slug",
+  generatedFromTitle: "(generated from the title)",
+  oneLineSummary: "One-line summary",
+  descriptionBlankLinesSeparate: "Description (blank lines separate paragraphs, links supported)",
+  tagsCommaSeparated: "Tags (comma separated)",
+  links: "Links",
+  nameDemo: "Name (Demo)",
+  remove: "Remove",
+  addLink: "+ Add link",
+  publish: "Publish",
+  switchDraft: "Switch to draft",
+  saveDraft: "Save draft",
+  update: "Update →",
+  publish2: "Publish →",
+  delete: "Delete",
+  moveTrash: "Move to trash?",
+  year: "Year",
+  order: "Order",
+  featuredShownFirst: "Featured (shown first)",
+  cover: "Cover",
+  mHttps: "/m/… or https://",
+  choose: "Choose",
+  syncsOnceRightAfter: "Syncs once right after linking, then the scheduler keeps it updated. Without GITHUB_SYNC_TOKEN the public API is used (60 requests an hour).",
+};
+
+export default en;

@@ -1,3 +1,4 @@
+import { LANG_TAG } from "@/i18n/locale";
 import "@inkframe/ui/fonts";
 import "@inkframe/ui/styles.css";
 import "@inkframe/ui/sections.css";
@@ -13,7 +14,7 @@ export const viewport: Viewport = { themeColor: "#F2F1EC", width: "device-width"
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="zh-Hant">
+    <html lang={LANG_TAG}>
       <body>{children}</body>
     </html>
   );

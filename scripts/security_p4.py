@@ -7,9 +7,13 @@ XSS (comments, MDX hast, blocks), SQL-injection probes on search / filters / ids
 """
 import hashlib
 import json
+import os
 import re
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from i18n import LOCALE, T, pre  # noqa: E402  UI strings of the locale under test
 
 from playwright.sync_api import sync_playwright
 
@@ -233,7 +237,7 @@ with sync_playwright() as p:
         except Exception:
             outs.append("(no error shown)")
         up.reload()
-    ok("upload type checks: magic bytes must match the MIME (HTML-as-WebP), SVG and text/html refused", "檔案內容與格式不符" in outs[0] and "SVG" in outs[1] and "不支援的檔案格式" in outs[2], " | ".join(outs))
+    ok("upload type checks: magic bytes must match the MIME (HTML-as-WebP), SVG and text/html refused", T("server/actions/media.fileContentDoesntMatch") in outs[0] and "SVG" in outs[1] and T("server/actions/media.unsupportedFileFormat") in outs[2], " | ".join(outs))
     up.close()
 
     # cleanup WAF rule

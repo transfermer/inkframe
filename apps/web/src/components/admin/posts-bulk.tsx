@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/admin/posts-bulk";
 import { Button } from "@inkframe/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -28,7 +29,7 @@ export function PostsBulkBar() {
       const ids = boxes().filter((b) => b.checked).map((b) => Number(b.value));
       const r = await bulkSetStatus(ids, status);
       if (!r.ok) return setMsg({ tone: "err", text: r.error });
-      setMsg({ tone: "ok", text: `已將 ${r.data.changed} 篇文章${status === "published" ? "發布" : "轉為草稿"}，公開頁面已標記重新生成。` });
+      setMsg({ tone: "ok", text: tx.postsPublicPagesMarked(r.data.changed, status === "published" ? tx.publish : tx.switchDraft) });
       boxes().forEach((b) => (b.checked = false));
       const all = document.querySelector<HTMLInputElement>("input.chk[data-all]");
       if (all) all.checked = false;
@@ -39,9 +40,9 @@ export function PostsBulkBar() {
     <>
       {msg ? <div className={msg.tone} role="status">{msg.text}</div> : null}
       <div className="bulk">
-        <span className="mono">已選 {n}</span>
-        <Button small disabled={!n || busy} onClick={() => apply("published")}>批次發布</Button>
-        <Button small disabled={!n || busy} onClick={() => apply("draft")}>批次轉為草稿</Button>
+        <span className="mono">{tx.selected} {n}</span>
+        <Button small disabled={!n || busy} onClick={() => apply("published")}>{tx.bulkPublish}</Button>
+        <Button small disabled={!n || busy} onClick={() => apply("draft")}>{tx.bulkSwitchDraft}</Button>
       </div>
     </>
   );

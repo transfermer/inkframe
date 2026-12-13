@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/links";
 import { eq } from "drizzle-orm";
 import { requirePermission } from "../auth/session";
 import { audit } from "../audit";
@@ -17,11 +18,11 @@ export type LinkInput = { id?: number; name: string; url: string; avatar?: strin
 const httpUrl = (v: string | undefined, label: string, required = false) => {
   const s = (v ?? "").trim().slice(0, 500);
   if (!s) {
-    if (required) throw new UserError(`請填寫${label}`);
+    if (required) throw new UserError(tx.pleaseEnter(label));
     return null;
   }
   if (s.startsWith("/")) return s; // own media (/m/…)
-  if (!/^https?:\/\/[^\s]+$/i.test(s)) throw new UserError(`${label}需為 http(s) 網址`);
+  if (!/^https?:\/\/[^\s]+$/i.test(s)) throw new UserError(tx.mustHttpSUrl(label));
   return s;
 };
 
@@ -30,8 +31,8 @@ export async function saveLink(input: LinkInput) {
     await requirePermission("links.manage");
     const db = await getDb();
     const name = input.name.trim().slice(0, 60);
-    if (!name) throw new UserError("請填寫名稱");
-    const url = httpUrl(input.url, "網址", true)!;
+    if (!name) throw new UserError(tx.pleaseEnterName);
+    const url = httpUrl(input.url, tx.url, true)!;
     try {
       checkUrl(url, await getEnv());
     } catch (e) {
@@ -39,12 +40,12 @@ export async function saveLink(input: LinkInput) {
       throw e;
     }
     const values = {
-      name, url, avatar: httpUrl(input.avatar, "頭像"), description: input.description?.trim().slice(0, 200) || null,
+      name, url, avatar: httpUrl(input.avatar, tx.avatar), description: input.description?.trim().slice(0, 200) || null,
       groupName: (input.groupName ?? "").trim().slice(0, 40), sort: Math.round(Number(input.sort) || 0), hidden: !!input.hidden, updatedAt: Date.now(),
     };
     let id = input.id;
     const before = id ? await db.select().from(friendLinks).where(eq(friendLinks.id, id)).get() : null;
-    if (id && !before) throw new UserError("找不到友鏈");
+    if (id && !before) throw new UserError(tx.linkNotFound);
     if (id) {
       // a new URL starts over (unknown, re-checked on the next tick)
       const reset = before && before.url !== url ? { status: "unknown" as const, failCount: 0, lastCheckedAt: null, lastError: null, lastCode: null, latencyMs: null } : {};
@@ -64,7 +65,7 @@ export async function reorderLinks(order: { id: number; sort: number; groupName?
       await db.update(friendLinks).set({ sort: Math.round(o.sort), ...(o.groupName !== undefined ? { groupName: o.groupName.slice(0, 40) } : {}) }).where(eq(friendLinks.id, o.id));
     }
     await revalidateSection("links");
-    await audit({ action: "link.update", entityType: "link", label: "重新排序", summary: `${order.length} 筆` });
+    await audit({ action: "link.update", entityType: "link", label: tx.reorder, summary: tx.rows(order.length) });
     return null;
   });
 }
@@ -73,7 +74,7 @@ export async function deleteLink(id: number) {
   return act(async () => {
     const me = await requirePermission("links.manage");
     const l = await trashLink(id, me);
-    if (!l) throw new UserError("找不到友鏈");
+    if (!l) throw new UserError(tx.linkNotFound);
     await audit({ action: "link.trash", entityType: "link", entityId: id, label: l.name });
     return null;
   });
@@ -84,7 +85,7 @@ export async function checkLinksNow(ids: number[]) {
   return act(async () => {
     await requirePermission("links.manage");
     const r = await runLinkChecks(await getSettings(), { ids });
-    await audit({ action: "link.check", entityType: "link", entityId: ids.slice(0, 20).join(","), label: "手動檢查", summary: `檢查 ${r.checked}，狀態變更 ${r.changed}` });
+    await audit({ action: "link.check", entityType: "link", entityId: ids.slice(0, 20).join(","), label: tx.manualCheck, summary: tx.checkedStatusChanges2(r.checked, r.changed) });
     return r;
   });
 }

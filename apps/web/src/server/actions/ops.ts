@@ -1,5 +1,6 @@
 "use server";
 
+import tx from "@locale/server/actions/ops";
 import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "../auth/session";
@@ -11,14 +12,14 @@ import { invalidateSecurity } from "../security";
 import { getSettings } from "../settings";
 import { act, UserError } from "./_util";
 
-const PURGE = { all: "全站頁面", search: "搜尋索引", sections: "友鏈 / 作品 / 相簿", feeds: "RSS / Atom / JSON Feed 與首頁" } as const;
+const PURGE = { all: tx.allPages, search: tx.searchIndex, sections: tx.linksWorksAlbums, feeds: tx.rssAtomJsonFeed } as const;
 export type PurgeKind = keyof typeof PURGE;
 
 /** 系統診斷 → cache purge buttons. Marks ISR pages stale; each regenerates once on its next hit. */
 export async function purgeCache(kind: PurgeKind) {
   return act(async () => {
     await requirePermission("site.revalidate");
-    if (!(kind in PURGE)) throw new UserError("未知的快取類型");
+    if (!(kind in PURGE)) throw new UserError(tx.unknownCacheType);
     if (kind === "all") {
       revalidateContent();
       purgeSearchIndex();
@@ -29,7 +30,7 @@ export async function purgeCache(kind: PurgeKind) {
       await revalidateSection("works");
       await revalidateSection("photos");
     } else for (const p of FEED_PATHS) revalidatePath(p);
-    await audit({ action: "cache.purge", entityType: "site", label: `清除快取：${PURGE[kind]}` });
+    await audit({ action: "cache.purge", entityType: "site", label: tx.purgeCache(PURGE[kind]) });
     return { at: Date.now() };
   });
 }
@@ -39,7 +40,7 @@ export async function clearErrorLog() {
     await requirePermission("diagnostics.view");
     const db = await getDb();
     await db.run(sql`DELETE FROM error_log`);
-    await audit({ action: "diagnostics.clear_errors", entityType: "diagnostics", label: "清除錯誤紀錄" });
+    await audit({ action: "diagnostics.clear_errors", entityType: "diagnostics", label: tx.clearErrorLog });
     return null;
   });
 }
@@ -50,10 +51,10 @@ export async function runBackupNow() {
     await requirePermission("backup.manage");
     const settings = await getSettings();
     const r = (await runBackupJob(settings, { force: true })) as Record<string, unknown>;
-    await audit({ action: "backup.github_run", entityType: "backup", label: "手動執行 GitHub 備份", summary: JSON.stringify(r).slice(0, 200) });
-    if (r.skipped === "no-token") throw new UserError("尚未設定 BACKUP_GITHUB_TOKEN，無法推送到 GitHub。");
-    if (r.skipped === "off") throw new UserError("自動備份已在設定中關閉，或未設定 repo。");
-    if (r.error) throw new UserError(`備份失敗：${String(r.error).slice(0, 200)}`);
+    await audit({ action: "backup.github_run", entityType: "backup", label: tx.runGithubBackupManually, summary: JSON.stringify(r).slice(0, 200) });
+    if (r.skipped === "no-token") throw new UserError(tx.backupGithubTokenNot);
+    if (r.skipped === "off") throw new UserError(tx.automaticBackupTurnedOff);
+    if (r.error) throw new UserError(tx.backupFailed(String(r.error).slice(0, 200)));
     return r;
   });
 }

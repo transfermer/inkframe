@@ -1,5 +1,6 @@
 "use client";
 
+import tx from "@locale/components/setup-form";
 import { Button } from "@inkframe/ui";
 import { useActionState } from "react";
 import { setupAdmin } from "@/server/actions/auth";
@@ -14,14 +15,14 @@ export function SetupForm() {
         <input className="input" id="token" name="token" type="password" required autoComplete="off" />
       </div>
       <div>
-        <label className="lbl" htmlFor="name">顯示名稱</label>
-        <input className="input" id="name" name="name" required placeholder="你的名字" />
+        <label className="lbl" htmlFor="name">{tx.displayName}</label>
+        <input className="input" id="name" name="name" required placeholder={tx.name} />
       </div>
       <div>
-        <label className="lbl" htmlFor="github">GitHub 使用者名稱（選填，之後可用 GitHub 登入）</label>
+        <label className="lbl" htmlFor="github">{tx.githubUsernameOptionalLets}</label>
         <input className="input" id="github" name="github" placeholder="octocat" />
       </div>
-      <Button primary type="submit" disabled={pending}>{pending ? "建立中⋯" : "建立管理員帳號 →"}</Button>
+      <Button primary type="submit" disabled={pending}>{pending ? tx.creating : tx.createAdminAccount}</Button>
     </form>
   );
 }
