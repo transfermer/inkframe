@@ -1,72 +1,75 @@
+**English** | [正體中文](README.zh-Hant.md)
+
 # INKFRAME.
 
-自建的 Next.js 內容管理系統。目標：**完全跑在 Cloudflare Workers 免費方案**（每次請求 10 ms CPU），同一份程式碼也能用 Docker 自架（Node + SQLite + 本機磁碟）。
+A lean, self-built Next.js content management system. The goal: **run entirely on the Cloudflare Workers Free plan** (10 ms of CPU per request), while the same code base can also be self-hosted with Docker (Node + SQLite + local disk).
 
-> 狀態：Phase 1 MVP。設計語言：國際主義排版 × 新粗野主義，中性色、單一強調色 `#E4002B`（只用於狀態點與徽章）、2px 實線、4px 硬陰影、無圓角、12 欄網格。
+> Status: Phases 1–4 complete (content, comments and anti-spam, audit/trash/search, page builder and email subscriptions, analytics, diagnostics, backup and restore). Design language: International Typographic Style × neo-brutalism: neutral colors, a single accent `#E4002B` (only for status dots and badges), 2px solid rules, 4px hard shadows, no rounded corners, a 12-column grid.
 
 ---
 
-## 設計原則（為什麼長這樣）
+## Design principles (why it looks like this)
 
-| 原則 | 做法 |
+| Principle | How |
 | --- | --- |
-| 伺服器每次請求只做最少的事 | 公開頁面全部是 ISR：第一次請求時產生，之後從 KV 讀快取；**只有**內容變更的 Server Action 呼叫 `revalidatePath` 時才失效。沒有任何時間型 revalidate。 |
-| 重活搬到瀏覽器 | Markdown / MDX 在編輯器儲存時於瀏覽器編譯成淨化過的 HAST（含 shiki 程式碼上色）；圖片在瀏覽器讀 Exif、縮放成 640/1280/1920 並轉 WebP 後才上傳。 |
-| Workers 禁止 `eval` | 不在伺服器執行 MDX。MDX JSX 只會對應到白名單元件（`Note`、`Callout`、`Figure`、`GitHubRepo`），伺服器用 `hast-util-to-jsx-runtime` 把 HAST 轉成 React。未知元件以惰性文字呈現。 |
-| 不做昂貴的密碼雜湊 | 登入只有 **通行金鑰（Passkeys）** 與 **GitHub OAuth**。工作階段存在 D1，cookie 只放隨機 token（資料庫存 SHA-256）。 |
-| 所有寫入都走 Server Actions | 沒有公開 REST API。每個 Action 都檢查角色權限（`requireRole` / `can()`），CSRF 由 Server Actions 的 Origin 檢查涵蓋。 |
-| 免費額度內 | 只需要 **D1 + KV**。R2、Durable Objects、Queues 都不是必要的。 |
+| The server does as little as possible per request | Every public page is ISR: rendered on the first request, then served from the KV cache; it is invalidated **only** when a content-changing Server Action calls `revalidatePath`. There is no time-based revalidation. |
+| Heavy lifting moves to the browser | Markdown / MDX is compiled in the browser when the editor saves, into sanitized HAST (including shiki syntax highlighting). Images have their Exif read, are resized to 640/1280/1920 and converted to WebP in the browser before upload. |
+| Workers forbid `eval` | MDX is never executed on the server. MDX JSX maps only to an allowlist of components (`Note`, `Callout`, `Figure`, `GitHubRepo`); the server turns HAST into React with `hast-util-to-jsx-runtime`. Unknown components render as inert text. |
+| No expensive password hashing | Sign-in is **passkeys** and **GitHub OAuth** only. Sessions live in D1; the cookie holds only a random token (the database stores its SHA-256). |
+| All writes go through Server Actions | There is no public REST API. Every action checks role permissions (`requireRole` / `can()`); CSRF is covered by the Server Actions Origin check. |
+| Stays inside the free tier | Only **D1 + KV** are required. R2, Durable Objects and Queues are not. |
 
-## 專案結構
+## Project layout
 
 ```
 inkframe/
-├─ apps/web/                  Next.js 16 App Router 應用
-│  ├─ src/app/(site)/         前台：首頁、文章、分類、標籤、頁面
-│  ├─ src/app/admin/          後台（client UI + 很薄的 server shell）
-│  ├─ src/app/feed/[format]   RSS / Atom / JSON Feed / sitemap / robots（ISR）
-│  ├─ src/app/m/[shortId]     媒體代理：防盜連 + Cache API + 長快取
-│  ├─ src/server/actions/     所有 Server Actions（RBAC 在這裡強制）
-│  ├─ src/server/platform/    平台轉接層：cloudflare.ts（D1/KV）↔ node.ts（SQLite/磁碟）
-│  ├─ src/server/storage/     媒體儲存：github（預設）/ s3 / local / d1
-│  ├─ src/lib/mdx/            瀏覽器端編譯器 + 淨化 schema + 伺服器端渲染
-│  ├─ wrangler.jsonc          Workers 設定（佔位 ID）
-│  ├─ open-next.config.ts     KV 增量快取 + D1 tag cache + memory queue
-│  └─ scripts/seed.ts         範例內容
-├─ packages/ui/               前後台共用的設計 token 與元件
-├─ migrations/                Drizzle 產生的 SQLite / D1 migrations
+├─ apps/web/                  Next.js 16 App Router app
+│  ├─ src/app/(site)/         Public site: home, posts, categories, tags, pages, works, albums, links, search, subscribe
+│  ├─ src/app/admin/          Admin (client UI + a very thin server shell)
+│  ├─ src/app/feed/           RSS / Atom / JSON Feed (site, per category, per tag) / sitemap / robots (ISR)
+│  ├─ src/app/m/[shortId]     Media proxy: hotlink protection + Cache API + long-lived caching
+│  ├─ src/server/actions/     All Server Actions (RBAC is enforced here)
+│  ├─ src/server/platform/    Platform adapters: cloudflare.ts (D1/KV) ↔ node.ts (SQLite/disk)
+│  ├─ src/server/storage/     Media storage: github (default) / s3 / local / d1
+│  ├─ src/lib/mdx/            Browser compiler + sanitize schema + server renderer
+│  ├─ src/i18n/{en,zh-Hant}/  UI strings (one locale is bundled per build)
+│  ├─ wrangler.jsonc          Workers config (replace the IDs with your own)
+│  ├─ open-next.config.ts     KV incremental cache + D1 tag cache + memory queue
+│  └─ scripts/seed.ts         Sample content
+├─ packages/ui/               Design tokens and components shared by site and admin
+├─ migrations/                SQLite / D1 migrations generated by Drizzle
 ├─ Dockerfile, docker-compose.yml
-└─ scripts/smoke.py           Playwright 煙霧測試
+└─ scripts/                   Playwright smoke / security tests, i18n check, test helpers
 ```
 
-平台在**建置時**選擇：`INKFRAME_TARGET=cloudflare`（預設）或 `node`。`@platform` 別名讓 better-sqlite3 / fs 不會進入 Worker bundle。
+The platform is chosen at **build time**: `INKFRAME_TARGET=cloudflare` (default) or `node`. The `@platform` alias keeps better-sqlite3 / fs out of the Worker bundle.
 
-### 介面語言 / UI language（`INKFRAME_LOCALE`）
+### UI language (`INKFRAME_LOCALE`)
 
-每個安裝只有**一種**介面語言，在**建置時**決定 / One UI language per install, chosen at **build time**:
+Each install has **one** UI language, chosen at **build time**:
 
-| `INKFRAME_LOCALE` | 語言 / Language |
+| `INKFRAME_LOCALE` | Language |
 |---|---|
-| `en`（預設 / default） | English |
-| `zh-Hant` | 繁體中文 / Traditional Chinese |
+| `en` (default) | English |
+| `zh-Hant` | Traditional Chinese |
 
-- 前台、後台、設定、登入、Email、通知、週報、Feed 標題、OG 圖、錯誤頁、驗證訊息、CSV 標題、稽核標籤、區塊編輯器、搜尋介面都跟著它；`<html lang>`、JSON-LD `inLanguage`、RSS `<language>`、`og:locale` 與 Intl 日期格式也是。Everything user-facing follows it, plus `<html lang>`, JSON-LD `inLanguage`, RSS `<language>`, `og:locale` and Intl formatting.
-- 沒有 `/zh/` 路徑、沒有執行期切換、不看 cookie / Accept-Language；**改語言要重新建置**。No `/zh/` paths, no runtime switching, no cookie / Accept-Language — changing it needs a rebuild.
-- `@locale/<namespace>` 在建置時別名到 `apps/web/src/i18n/<locale>/`，只有選定的字典會被打包。Only the chosen dictionary is bundled.
-- 使用者內容與資料庫資料不會被翻譯；網站名稱 / 描述的**預設值**跟著語言。User content is never translated; only the default site title / description follow the locale.
-- 搜尋在兩種語言下都支援中文斷詞（CJK 以 `Intl.Segmenter` + 雙字詞處理）。Search segments Chinese on either build.
-- 字串在 `apps/web/src/i18n/en/*.ts`（型別來源）與 `zh-Hant/*.ts`；`node scripts/i18n-check.mjs` 檢查 `src/` 沒有殘留中文、兩邊 key 一致。Strings live in `src/i18n/{en,zh-Hant}/*.ts`; `node scripts/i18n-check.mjs` fails on CJK outside `src/i18n` and on key mismatches.
+- Everything user-facing follows it: public site, admin, settings, sign-in, emails, notifications, weekly report, feed titles, OG images, error pages, validation messages, CSV headers, audit labels, block editor and search UI. So do `<html lang>`, JSON-LD `inLanguage`, RSS `<language>`, `og:locale` and Intl date formatting.
+- There are no `/zh/` paths, no runtime switching, and no cookie / Accept-Language detection. **Changing the language requires a rebuild.**
+- `@locale/<namespace>` is aliased at build time to `apps/web/src/i18n/<locale>/`, so only the chosen dictionary is bundled.
+- User content and database data are never translated; only the **default** site title / description follow the locale.
+- Search segments Chinese text in either build (CJK via `Intl.Segmenter` + bigrams).
+- Strings live in `apps/web/src/i18n/en/*.ts` (the type source) and `zh-Hant/*.ts`. `pnpm i18n:check` (`node scripts/i18n-check.mjs`) fails on CJK text in `src/` outside `src/i18n` and on key mismatches between the two locales.
 
 ```bash
 INKFRAME_LOCALE=zh-Hant pnpm deploy:cf                                  # Workers
-INKFRAME_LOCALE=zh-Hant docker compose up -d --build                    # Docker（build arg）
+INKFRAME_LOCALE=zh-Hant docker compose up -d --build                    # Docker (build arg)
 docker build --build-arg INKFRAME_LOCALE=zh-Hant -t inkframe .
 ```
 
-## 需求
+## Requirements
 
-- Node.js 22（≥ 20.9）、pnpm（`corepack enable`）
-- 部署到 Cloudflare：Cloudflare 帳號（免費方案即可）
+- Node.js 22 (≥ 20.9), pnpm (`corepack enable`)
+- To deploy to Cloudflare: a Cloudflare account (the Free plan is enough)
 
 ```bash
 pnpm install
@@ -74,200 +77,226 @@ pnpm install
 
 ---
 
-## 本機開發
+## Local development
 
-### A. 用 Workers 執行環境預覽（推薦，最接近正式環境）
+### A. Preview on the Workers runtime (recommended, closest to production)
 
 ```bash
 cd apps/web
-cp .dev.vars.example .dev.vars          # 設定 SETUP_TOKEN 等；STORAGE_DRIVER=d1 不需外部服務
-pnpm db:migrate:local                   # 套用 migrations 到本機 D1
-pnpm seed --sql seed.sql && npx wrangler d1 execute DB --local --file seed.sql   # （選用）範例內容
+cp .dev.vars.example .dev.vars          # set SETUP_TOKEN etc.; STORAGE_DRIVER=d1 needs no external service
+pnpm db:migrate:local                   # apply migrations to the local D1
+pnpm seed --sql seed.sql && npx wrangler d1 execute DB --local --file seed.sql   # (optional) sample content
 pnpm preview:cf                         # opennextjs-cloudflare build + preview → http://localhost:8787
 ```
 
-開啟 `http://localhost:8787/setup`，輸入 `.dev.vars` 裡的 `SETUP_TOKEN` 建立第一位管理員。
-`.dev.vars` 設了 `INKFRAME_DEV_LOGIN=1` 時，`/auth/dev` 可在 **localhost** 直接登入（僅供測試，正式環境絕對不要設定）。
+Open `http://localhost:8787/setup` and enter the `SETUP_TOKEN` from `.dev.vars` to create the first admin.
+When `.dev.vars` sets `INKFRAME_DEV_LOGIN=1`, `/auth/dev` signs you in directly on **localhost** (testing only; never set it in production).
 
 ### B. `next dev`
 
 ```bash
-cd apps/web && pnpm dev     # 透過 initOpenNextCloudflareForDev 使用本機 D1/KV
+cd apps/web && pnpm dev     # uses local D1/KV through initOpenNextCloudflareForDev
 ```
 
 ---
 
-## 部署到 Cloudflare Workers（免費方案）
+## Deploy to Cloudflare Workers (Free plan)
 
-需要建立的資源只有兩個：**1 個 D1 資料庫**、**1 個 KV namespace**。
+You only need two resources: **1 D1 database** and **1 KV namespace**.
 
 ```bash
 cd apps/web
 npx wrangler login
 
-# 1) D1：把輸出的 database_id 填進 wrangler.jsonc 的「兩個」d1_databases（DB 與 NEXT_TAG_CACHE_D1 指向同一個資料庫）
+# 1) D1: put the printed database_id into BOTH d1_databases entries in wrangler.jsonc
+#    (DB and NEXT_TAG_CACHE_D1 point at the same database)
 npx wrangler d1 create inkframe
 
-# 2) KV：把輸出的 id 填進 kv_namespaces 的 NEXT_INC_CACHE_KV
+# 2) KV: put the printed id into kv_namespaces → NEXT_INC_CACHE_KV
 npx wrangler kv namespace create inkframe-cache
 
-# 3) 修改 wrangler.jsonc 的 vars.SITE_URL（你的網址）與 name（Worker 名稱，services 裡的自我參照也要一起改）
+# 3) Edit vars.SITE_URL (your URL) and name (the Worker name; also update the self-reference under services)
+#    in wrangler.jsonc. Set vars.STORAGE_DRIVER to the media driver you want (see "Media storage").
 
 # 4) Secrets
-npx wrangler secret put SETUP_TOKEN            # 至少 12 字元的隨機字串
-npx wrangler secret put CRON_SECRET            # 排程發布用
-npx wrangler secret put GITHUB_STORAGE_TOKEN   # 媒體儲存（見下方權限）
-npx wrangler secret put GITHUB_CLIENT_ID       # （選用）GitHub 登入
-npx wrangler secret put GITHUB_CLIENT_SECRET   # （選用）GitHub 登入（後台 + 留言訪客註冊）
-npx wrangler secret put POW_SECRET             # （建議）≥ 32 字元；PoW 驗證碼 HMAC 與 IP 雜湊用。未設定時自動產生並存於 D1 settings（_secret）
-npx wrangler secret put BACKUP_GITHUB_TOKEN    # （選用，Phase 4）自動備份推送到私有 repo；fine-grained token，只授權備份 repo 的 Contents 讀寫
+npx wrangler secret put SETUP_TOKEN            # random string, at least 12 characters
+npx wrangler secret put CRON_SECRET            # for scheduled publishing
+npx wrangler secret put GITHUB_STORAGE_TOKEN   # media storage (see permissions below)
+npx wrangler secret put GITHUB_CLIENT_ID       # (optional) GitHub sign-in
+npx wrangler secret put GITHUB_CLIENT_SECRET   # (optional) GitHub sign-in (admin + guest commenter sign-up)
+npx wrangler secret put POW_SECRET             # (recommended) ≥ 32 chars; HMAC key for the PoW captcha and IP hashing.
+                                               #   If unset, one is generated and stored in D1 settings (_secret)
+npx wrangler secret put GITHUB_SYNC_TOKEN      # (optional) works ↔ GitHub repo sync above 60 requests/hour
+npx wrangler secret put RESEND_API_KEY         # (optional) email subscriptions via Resend
+npx wrangler secret put RESEND_FROM            # (optional) sender on a domain verified in Resend
+npx wrangler secret put BACKUP_GITHUB_TOKEN    # (optional) automatic backup push to a private repo;
+                                               #   fine-grained token with Contents read/write on the backup repo only
 
-# 5) 建立資料表
+# 5) Create the tables
 npx wrangler d1 migrations apply DB --remote
 
-# 6) 建置並部署（介面語言在建置時決定：預設 en；中文站請加 INKFRAME_LOCALE=zh-Hant）
-INKFRAME_LOCALE=zh-Hant pnpm deploy:cf
+# 6) Build and deploy (the UI language is chosen at build time: en by default;
+#    for a Chinese site add INKFRAME_LOCALE=zh-Hant)
+pnpm deploy:cf
 ```
 
-部署後開啟 `https://<你的網域>/setup`，用 `SETUP_TOKEN` 建立管理員，接著在「我的帳號」**立刻新增通行金鑰**或綁定 GitHub（否則工作階段過期後無法再登入）。
-再到「設定 → 媒體儲存」填入 GitHub owner / repo / branch / 目錄。
+After deploying, open `https://<your-domain>/setup`, create the admin with `SETUP_TOKEN`, then go to **My account** and **add a passkey right away** or link GitHub (otherwise you cannot sign in again once the session expires).
+Then go to **Settings → Media storage** and fill in the GitHub owner / repo / branch / directory.
 
-> 只要有任何使用者存在，`/setup` 就會永久停用。可以在完成後刪除 `SETUP_TOKEN` secret。
+> As soon as any user exists, `/setup` is disabled for good. You can delete the `SETUP_TOKEN` secret afterwards.
 
-### 免費方案注意事項
+### Free-tier notes
 
-- **Workers Free**：每次請求 10 ms CPU、Worker 壓縮後 ≤ 3 MiB（目前約 1.8 MiB gzip）。
-- **KV Free**：每天 1,000 次寫入。ISR 快取只在內容變更後的第一次請求寫入；速率限制計數器因此預設放在 D1（每天 10 萬列寫入），`RATE_LIMIT_KV` 綁定為選用。
-- **D1 Free**：5 GB、每天 500 萬列讀取。每次 ISR 命中會查一次 tag cache（`revalidations` 表，極小）。
-- **Cron Triggers**：免費。`*/10 * * * *` 用於排程文章發布（`worker.ts` 呼叫內部 `/api/cron/publish`）。
+- **Workers Free**: 10 ms CPU per request, Worker ≤ 3 MiB compressed (currently about 2.1 MiB gzip).
+- **KV Free**: 1,000 writes per day. The ISR cache writes only on the first request after a content change; for that reason rate-limit counters live in D1 by default (100k row writes per day) and the `RATE_LIMIT_KV` binding is optional.
+- **D1 Free**: 5 GB, 5 million row reads per day. Each ISR hit queries the tag cache once (the tiny `revalidations` table).
+- **Cron Triggers**: free. `*/10 * * * *` runs scheduled publishing and the other background jobs (`worker.ts` calls the internal `/api/cron/publish`).
+- **Resend Free** (optional): the built-in caps default to 90 emails/day and 3,000/month.
 
 ---
 
-## Docker 自架
+## Self-host with Docker
 
 ```bash
-cp apps/web/.env.example apps/web/.env      # 填 SETUP_TOKEN、SITE_URL；STORAGE_DRIVER=local
+cp apps/web/.env.example apps/web/.env      # fill in SETUP_TOKEN, SITE_URL; STORAGE_DRIVER=local
 mkdir -p data && sudo chown -R 1000:1000 data
-docker compose up -d --build                # http://localhost:3000/setup（英文介面；中文：INKFRAME_LOCALE=zh-Hant docker compose up -d --build）
+docker compose up -d --build                # http://localhost:3000/setup (English UI; for Chinese: INKFRAME_LOCALE=zh-Hant docker compose up -d --build)
 ```
 
-- 資料：`./data/inkframe.db`（SQLite，啟動時自動套用 migrations）與 `./data/uploads`（媒體）。
-- 範例內容（選用，在主機上執行）：`pnpm --filter @inkframe/web seed --sqlite ./data/inkframe.db`
-- 排程發布：用主機的 cron 每 10 分鐘呼叫
+- Data: `./data/inkframe.db` (SQLite; migrations are applied automatically at startup) and `./data/uploads` (media).
+- Sample content (optional, run on the host): `pnpm --filter @inkframe/web seed --sqlite ./data/inkframe.db`
+- Scheduled jobs: have the host's cron call this every 10 minutes:
   `curl -X POST -H "x-cron-secret: $CRON_SECRET" http://localhost:3000/api/cron/publish`
-- 不用 Docker：`INKFRAME_TARGET=node pnpm build`，再 `node apps/web/.next/standalone/apps/web/server.js`（記得複製 `.next/static`），或直接 `pnpm --filter @inkframe/web start:node`。
+- Without Docker: `INKFRAME_TARGET=node pnpm build`, then `node apps/web/.next/standalone/apps/web/server.js` (remember to copy `.next/static`), or simply `pnpm --filter @inkframe/web start:node`.
+- Put it behind a reverse proxy that overwrites `x-real-ip` / `x-forwarded-for` (the client IP is read from those headers).
 
 ---
 
-## 媒體儲存
+## Media storage
 
-| 驅動 | 用途 | 設定 |
+| Driver | Use | Configuration |
 | --- | --- | --- |
-| `github`（預設） | 把檔案 commit 到指定 repo/branch/目錄 | 後台設定 owner/repo/branch/dir + secret `GITHUB_STORAGE_TOKEN` |
-| `s3` | R2 / Backblaze B2 / 阿里雲 OSS / MinIO 等 S3 相容 | 後台設定 endpoint/bucket/region + `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` |
-| `local` | Docker / Node 本機磁碟 | `LOCAL_STORAGE_DIR` |
-| `d1` | 存在資料庫 blob，適合本機開發或極小站 | 無 |
+| `github` (default) | Commits files to a chosen repo / branch / directory | owner/repo/branch/dir in admin settings + secret `GITHUB_STORAGE_TOKEN` |
+| `s3` | Cloudflare R2 (optional), Backblaze B2, Alibaba Cloud OSS, MinIO and other S3-compatible stores | endpoint/bucket/region in admin settings + `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` |
+| `local` | Docker / Node local disk | `LOCAL_STORAGE_DIR` |
+| `d1` | Blobs in the database; good for local development or very small sites | none |
 
-所有媒體都透過 `/m/<短碼>?w=640|1280|1920` 提供：先檢查 Referer 白名單（後台「防盜連」），再查 Cache API，未命中才讀資料庫與來源，回應 `Cache-Control: public, max-age=31536000, immutable`。
+All media is served through `/m/<short-id>?w=640|1280|1920`: first the Referer allowlist is checked (admin hotlink protection), then the Cache API; only on a miss are the database and the origin read. Responses carry `Cache-Control: public, max-age=31536000, immutable`.
 
-### GitHub 儲存 token 權限
+### GitHub storage token permissions
 
-建立 **Fine-grained personal access token**：
+Create a **fine-grained personal access token**:
 
-- Repository access：**Only select repositories** → 只選媒體用的 repo（建議獨立一個 repo，不要用程式碼 repo）
-- Repository permissions：**Contents → Read and write**（Metadata: Read-only 會自動帶入）
-- 其他權限一律不給；設定到期日並定期輪替
+- Repository access: **Only select repositories** → only the media repo (a separate repo is recommended; don't use your code repo)
+- Repository permissions: **Contents → Read and write** (Metadata: Read-only is added automatically)
+- Grant nothing else; set an expiry date and rotate it regularly
 
-私有 repo 也可以：媒體由 Worker 帶 token 讀取，瀏覽器不會看到 token。
+Private repos work too: the Worker reads media with the token, and the browser never sees it.
 
-### GitHub 登入（OAuth App）
+### GitHub sign-in (OAuth App)
 
-GitHub → Settings → Developer settings → OAuth Apps → New：
-Homepage `https://<網域>`，Callback `https://<網域>/auth/github/callback`，只需要 `read:user`。
-受邀者：後台「使用者與權限」輸入 GitHub 使用者名稱與角色，對方第一次用 GitHub 登入時自動啟用。
+GitHub → Settings → Developer settings → OAuth Apps → New:
+Homepage `https://<domain>`, callback `https://<domain>/auth/github/callback`; only `read:user` is needed.
+Invitees: in admin **Users & roles**, enter a GitHub username and role; the account is activated the first time that person signs in with GitHub.
 
 ---
 
-## 角色與權限
+## Roles and permissions
 
-| 角色 | 權限 |
+| Role | Permissions |
 | --- | --- |
-| 管理員 admin | 全部，包含使用者、設定、安全與封鎖、備份與還原、系統診斷 |
-| 編輯 editor | 所有文章（含他人）的編輯/發布/刪除、頁面、分類標籤、媒體管理、重新生成全站 / 清除快取、評論審核、友鏈 / 作品 / 相簿、統計 |
-| 作者 author | 自己的文章：建立、編輯、發布、刪除；上傳媒體 |
-| 投稿者 contributor | 建立與編輯自己的草稿，不能發布 |
-| 訪客 guest | 以 GitHub 註冊的留言者：留言、按讚、站內通知（`/me`），無後台權限 |
+| admin | Everything, including users, settings, security and bans, backup and restore, diagnostics |
+| editor | Edit / publish / delete all posts (including others'), pages, categories and tags, media management, regenerate the whole site / purge cache, comment moderation, links / works / albums, analytics |
+| author | Own posts: create, edit, publish, delete; upload media |
+| contributor | Create and edit own drafts; cannot publish |
+| guest | Commenters who signed up with GitHub: comment, like, in-site notifications (`/me`); no admin access |
 
-權限表在 `apps/web/src/lib/rbac.ts`，每個 Server Action 與後台 API 都在伺服器端檢查；後台「使用者與權限」有完整權限矩陣。`scripts/smoke_p4.py` 以每個角色直接呼叫 Server Action 驗證被拒。
+The permission table is in `apps/web/src/lib/rbac.ts`. Every Server Action and admin API checks it on the server; admin **Users & roles** shows the full permission matrix. `scripts/smoke_p4.py` calls Server Actions directly as each role to verify they are refused.
 
-## 統計、診斷、備份與還原（Phase 4）
+## Content and the public site (Phase 1)
 
-- **統計**（後台「統計」）：不使用 Cookie、不存 IP。前台維持靜態快取，瀏覽器載入後以 `sendBeacon` 送出 `/api/hit`（同源、過濾機器人、每個 isolate 記憶體限流），每次一個 D1 batch 更新每日計數（路徑、來源網站、國家、裝置、瀏覽器）。不重複訪客用「每日更換的加鹽雜湊」計算、隔天刪除。尊重 DNT / GPC；預設不計已登入者。期間選擇、SVG 圖表、熱門頁面、來源、國家、裝置；文章編輯器顯示該篇瀏覽數；每週一站內週報；保留天數可設定。
-- **系統診斷**（僅管理員）：版本 / commit / Worker 版本、執行環境、資料庫 migration、D1 / KV / 媒體儲存連線、每次排程與各工作的耗時與結果（保留 7 天）、免費額度估計、secrets 是否設定（不顯示內容）、最近伺服器錯誤（保留 14 天 / 500 筆）、清除快取按鈕。建置時設定 `INKFRAME_COMMIT=$(git rev-parse --short HEAD)` 可顯示 commit。
-- **備份與還原**（僅管理員）：
-  - 下載：瀏覽器分段匯出全部內容為一個 NDJSON（可含存在 D1 的媒體檔），不含工作階段、Passkey、密鑰與暫存資料。
-  - 自動：設定 `BACKUP_GITHUB_TOKEN` 後，排程每天（可調）把內容打包成 ≤ 1 MiB 的 NDJSON 分檔，用 Git Data API 推到私有 repo（預設 `transfermer/inkframe-backup`、`main`、資料夾 `inkframe/`），資料量大時分多輪上傳、全部完成才 commit；舊版本留在 git 歷史；失敗重試 3 次後發站內通知。
-  - 還原：上傳下載檔或 GitHub 資料夾裡的所有 `.ndjson`，先試算差異（不寫入），確認後先自動下載一份目前資料，再分段寫入（合併：略過已存在的 id；或「還原到空白站」），寫入稽核日誌並重新生成全站。
+- Posts, pages, categories and tags, media library, users, settings and account management in the admin.
+- MDX editor (compiled in the browser) with revisions; scheduled publishing.
+- Public site with SEO: canonical URLs, Open Graph, JSON-LD, sitemap, robots, RSS / Atom / JSON Feed.
+- Storage adapters, RBAC and the security baseline below.
 
-## 評論、反垃圾與通知（Phase 2）
+## Comments, anti-spam and notifications (Phase 2)
 
-- **訪客留言**：暱稱 + Email（只存 `sha256(email)`，不存原文、不寄信）；或「GitHub 登入」註冊為 `guest` 角色（不能進後台，管理員可在「使用者與權限」升級）。未設定 GitHub OAuth 時按鈕自動隱藏。
-- **文章頁仍是靜態**：留言區是 client island，捲動到附近才讀取 `GET /api/c/<postId>`（與文章頁相同的 ISR 快取，命中時不查資料庫）；核准 / 刪除 / 按讚 / 自動核准的新留言只 `revalidatePath('/api/c/<id>')`，**不會**重新生成文章 HTML。
-- **巢狀 3 層**、Markdown 子集（先全部跳脫再產生白名單標籤，只允許 http(s) 連結，`rel="nofollow ugc"`），按讚以 cookie + HMAC(IP) 雙重去重；每篇文章可在編輯器「發布」面板關閉留言，全站開關在「安全與封鎖」。
-- **審核佇列**（後台「評論」）：核准 / 垃圾 / 刪除（有回覆時保留「此留言已刪除」佔位）、批次操作、「信任作者」後自動核准、一鍵封鎖 IP。審核模式：全部審核 / 曾通過者免審 / 不審核。
-- **自建 PoW 驗證碼**：`POST /api/pow` 發出 HMAC 簽章挑戰（含到期、文章範圍、發出時間）；瀏覽器在 Web Worker 以 WebCrypto SHA-256 求解；伺服器只做 1 次 HMAC + 1 次 SHA-256，並寫入 `pow_used` 保證單次使用。難度依頻率、可疑 UA、WAF「提高難度」規則自動加碼。
-- **其他防線**：蜜罐欄位、最短填寫時間（以挑戰發出時間計）、關鍵字（可用 `/正規式/`）→ 標為垃圾、連結數上限、留言 / 按讚 / 挑戰的頻率限制。
-- **封鎖與 WAF**（後台「安全與封鎖」）：IP / CIDR（IPv4 / IPv6、可設期限）、規則（UA / 路徑 / 國家 `CF-IPCountry` / IP × 包含 / 等於 / 開頭 / 正規式 → 封鎖或提高難度）、最近攔截事件（依保留天數由排程每小時清理）。**只套用在動態路徑**（留言、按讚、PoW、GitHub 登入、/login、所有 Server Actions），讀者頁面不增加任何查詢。設定以 isolate 記憶體快照（30 秒）讀取，其他 isolate 最多延遲 30 秒生效。管理員永遠不會被封鎖。
-- **站內通知**：新留言待審（通知所有具 `comments.moderate` 的人）、回覆已註冊使用者的留言、審核結果。後台側欄顯示未讀數；訪客帳號在 `/me` 查看。Email / WebPush 通道預留 `NotificationChannel` 介面（`src/server/notify.ts`），本版未啟用。
-- **OG 圖片**：文章未指定 OG 圖片時，儲存 / 發布會在瀏覽器以 Canvas 繪製 1200×630 卡片（標題 + 站名、站內字型），透過既有媒體流程上傳並作為 `og:image`；標題變更才重畫，舊卡片自動刪除。
+- **Guest comments**: nickname + email (only `sha256(email)` is stored; no plain text, no emails sent), or **Sign in with GitHub** to register as a `guest` (no admin access; an admin can promote them in **Users & roles**). The button hides itself when GitHub OAuth is not configured.
+- **Post pages stay static**: the comment section is a client island that loads `GET /api/c/<postId>` only when scrolled near (ISR-cached like the post page, so a hit does not touch the database). Approve / delete / like / auto-approved new comments only `revalidatePath('/api/c/<id>')` and **never** regenerate the post HTML.
+- **Three levels of nesting**, a Markdown subset (everything is escaped first, then allowlisted tags are produced; only http(s) links, `rel="nofollow ugc"`). Likes are de-duplicated by cookie + HMAC(IP). Comments can be turned off per post in the editor's **Publish** panel; the site-wide switch is in **Security & bans**.
+- **Moderation queue** (admin **Comments**): approve / spam / delete (a "comment deleted" placeholder is kept when there are replies), bulk actions, auto-approval after "trust author", one-click IP ban. Moderation modes: moderate all / skip for previously approved / no moderation.
+- **Self-built PoW captcha**: `POST /api/pow` issues an HMAC-signed challenge (with expiry, post scope and issue time); the browser solves it in a Web Worker with WebCrypto SHA-256; the server does just 1 HMAC + 1 SHA-256 and records it in `pow_used` to guarantee single use. Difficulty rises automatically with request rate, suspicious user agents and WAF "raise difficulty" rules.
+- **Other defenses**: honeypot field, minimum fill time (measured from challenge issue), keywords (`/regex/` supported) → marked as spam, link-count limit, rate limits on comments / likes / challenges.
+- **Bans and WAF** (admin **Security & bans**): IP / CIDR (IPv4 / IPv6, optional expiry); rules (UA / path / country `CF-IPCountry` / IP × contains / equals / starts with / regex → block or raise difficulty); recent block events (cleaned hourly by the scheduler according to the retention setting). **Applies only to dynamic paths** (comments, likes, PoW, GitHub sign-in, /login, all Server Actions), so reader pages get no extra queries. Settings are read from a 30-second in-memory snapshot per isolate, so other isolates pick up changes within 30 seconds. Admins are never blocked.
+- **In-site notifications**: new comments awaiting review (sent to everyone with `comments.moderate`), replies to registered users' comments, moderation results. The admin sidebar shows the unread count; guest accounts see theirs at `/me`. A `NotificationChannel` interface (`src/server/notify.ts`) is reserved for WebPush.
+- **OG images**: when a post has no OG image, saving / publishing draws a 1200×630 card in the browser with Canvas (title + site name, site fonts), uploads it through the normal media pipeline and uses it as `og:image`. It is redrawn only when the title changes; old cards are deleted automatically.
 
-## 稽核、回收桶、搜尋、友鏈、作品、相簿（Phase 3a）
+## Audit, trash, search, links, works, albums (Phase 3a)
 
-- **稽核日誌**（後台「稽核日誌」，僅管理員）：所有後台變更（文章、頁面、分類標籤、媒體、留言審核、使用者、工作階段、通行金鑰、設定、封鎖 / WAF、友鏈、作品、相簿、回收桶）各寫一筆：操作者、動作、對象、變更前後欄位摘要（大欄位只記字數、密鑰遮蔽）、HMAC 雜湊後的 IP、時間。可依操作者 / 對象 / 動作 / 日期 / 關鍵字篩選。保留天數為設定（預設 180 天），排程每小時清理。
-- **回收桶**：刪除改為移到回收桶。文章 / 頁面保留原列（`deleted_at`，狀態暫時轉為草稿，所有公開查詢自然排除），其他項目（媒體、分類、標籤、留言、友鏈、作品、相簿）以快照保存並從原表移除；媒體檔案在永久刪除前不會從儲存刪除。還原放回原 id 與網址；文章 / 頁面恢復原發布狀態。超過保留天數（預設 30 天）由排程永久刪除。編輯器「版本」面板每個舊版本旁有 ↺ 一鍵還原。
-- **搜尋**：儲存 / 發布時在伺服器把文章 / 頁面 / 作品抽成精簡文件（`search_docs`，只在這時解析一次 HAST）；`/api/search/meta` 與 `/api/search/<n>`（每片 120 篇）是 ISR JSON，內容變更才重新生成。查詢完全在瀏覽器：`Intl.Segmenter` 中文斷詞 + 雙字元、程式術語（`C++`、`C#`、`.NET`、`node.js`、`std::vector`、camelCase / snake_case 拆詞）、權重 標題 > 標籤 > 小標 > 內文、結果高亮。頂部搜尋框或 ⌘K / Ctrl+K（或 `/`）開啟對話框；`/search?q=` 為完整頁。Worker CPU 與查詢無關。不使用任何 AI 模型或 embedding。
-- **友鏈**（後台「友鏈」、前台 `/links`）：名稱、網址、頭像、描述、分組、排序（可拖曳）。排程每 10 分鐘檢查最多 N 個（預設 6，距上次超過 60 分鐘者）：先 HEAD，失敗再 GET，逾時 5 秒 → 每個最多 2 個 subrequest。連續失敗 3 次標記「失聯」並發送站內通知（恢復時也通知）；前台失聯者淡色顯示或隱藏（設定）。只有狀態改變才重新生成 `/links`。
-- **作品**（後台「作品」、前台 `/works`、`/works/<slug>`）：封面、簡介、說明、標籤、連結、可綁定 GitHub repo。排程同步 stars / forks / 描述 / 語言 / topics / pushed_at：條件式請求（ETag → 304 不計入額度）、預設不帶 token（每小時 60 次；可設 `GITHUB_SYNC_TOKEN` secret），接近額度上限會暫停到重置時間；數值改變才重新生成頁面。
-- **相簿**（後台「相簿」、前台 `/photos`、`/photos/<slug>`）：由媒體庫圖片組成，拖曳排序、說明、封面。瀏覽器上傳時讀 Exif（相機、鏡頭、焦距、光圈、快門、ISO、拍攝時間）；**GPS 預設不保存**（瀏覽器不讀、伺服器再過濾一次；設定可保留）。圖片本身在瀏覽器重新編碼為 WebP，不含任何中繼資料。前台為瀑布流 + lightbox（← → Esc）+ Exif 面板，`srcset` 640/1280/1920 + lazy loading。
-- **前台導覽**：設定 →「前台導覽」可開關 作品 / 相簿 / 友鏈 / 搜尋。
-- **排程**（同一個 `*/10` Cron Trigger）：排程發布 → 友鏈檢查 → GitHub 同步 → 搜尋文件補建（舊文章）→ 每小時：安全事件 / 稽核 / 回收桶清理。`POST /api/cron/publish?force=1&only=links,works,search,cleanup`（帶 `x-cron-secret`）可手動執行。
-- 測試：`scripts/mock_outbound.py` 模擬友鏈目標與 GitHub API，`scripts/smoke.py` 第 5、6 個參數為 mock 位址與測試相片（`scripts/make_test_photo.py` 產生含 Exif + GPS 的 JPEG）。
+- **Audit log** (admin **Audit log**, admins only): every admin change (posts, pages, categories and tags, media, comment moderation, users, sessions, passkeys, settings, bans / WAF, links, works, albums, trash) writes one entry: actor, action, target, a before/after field summary (large fields record only their length, secrets are masked), HMAC-hashed IP, time. Filter by actor / target / action / date / keyword. Retention is a setting (default 180 days), cleaned hourly by the scheduler.
+- **Trash**: deleting moves items to the trash. Posts / pages keep their row (`deleted_at`, status temporarily switched to draft, so all public queries exclude them); other items (media, categories, tags, comments, links, works, albums) are kept as snapshots and removed from their tables; media files are not removed from storage until permanently deleted. Restoring puts them back with the same id and URL; posts / pages return to their original publish state. Items older than the retention period (default 30 days) are purged by the scheduler. In the editor's **Revisions** panel every older revision has a ↺ one-click restore.
+- **Search**: on save / publish, the server distills posts / pages / works into compact documents (`search_docs`; HAST is parsed only then). `/api/search/meta` and `/api/search/<n>` (120 posts per shard) are ISR JSON, regenerated only when content changes. Queries run entirely in the browser: `Intl.Segmenter` Chinese segmentation + bigrams, programming terms (`C++`, `C#`, `.NET`, `node.js`, `std::vector`, camelCase / snake_case splitting), weighting title > tags > headings > body, highlighted results. Open the dialog from the header search box or ⌘K / Ctrl+K (or `/`); `/search?q=` is the full page. Worker CPU does not depend on queries. No AI models or embeddings are used.
+- **Links** (admin **Links**, public `/links`): name, URL, avatar, description, group, order (drag to sort). Every 10 minutes the scheduler checks up to N links (default 6, those not checked for over 60 minutes): HEAD first, then GET on failure, 5-second timeout → at most 2 subrequests each. Three consecutive failures mark a link as unreachable and send an in-site notification (as does recovery); on the public page unreachable links are dimmed or hidden (setting). `/links` is regenerated only when a status changes.
+- **Works** (admin **Works**, public `/works`, `/works/<slug>`): cover, summary, description, tags, links, optional GitHub repo binding. The scheduler syncs stars / forks / description / language / topics / pushed_at with conditional requests (ETag → 304 does not count against the quota). No token by default (60 requests/hour; `GITHUB_SYNC_TOKEN` secret optional); it pauses until the reset time when close to the limit, and pages are regenerated only when values change.
+- **Albums** (admin **Albums**, public `/photos`, `/photos/<slug>`): built from media library images, drag to sort, captions, cover. Exif (camera, lens, focal length, aperture, shutter, ISO, capture time) is read in the browser at upload; **GPS is not kept by default** (the browser doesn't read it and the server filters it again; a setting can keep it). Images are re-encoded to WebP in the browser and carry no metadata. The public page is a masonry layout + lightbox (← → Esc) + Exif panel, with `srcset` 640/1280/1920 and lazy loading.
+- **Site navigation**: **Settings → Site navigation** toggles works / albums / links / search.
+- **Scheduler** (the same `*/10` Cron Trigger): scheduled publishing → link checks → GitHub sync → search document backfill (older posts) → email sending → backup → weekly report → hourly: security event / audit / trash cleanup. `POST /api/cron/publish?force=1&only=links,works,search,cleanup` (with `x-cron-secret`) runs jobs manually.
+- Testing: `scripts/mock_outbound.py` mocks link targets and the GitHub API; the 5th and 6th arguments of `scripts/smoke.py` are the mock URL and a test photo (`scripts/make_test_photo.py` creates a JPEG with Exif + GPS).
 
-## 安全基線（Phase 1）
+## Page builder, email subscriptions, per-category feeds (Phase 3b)
 
-- 安全標頭：CSP、HSTS、X-Frame-Options DENY、nosniff、Referrer-Policy、Permissions-Policy、COOP
-- CSRF：Server Actions 內建 Origin 檢查；唯一的表單 POST 路由（登出）也檢查 Origin
-- 速率限制：`/setup`、通行金鑰登入、GitHub callback（D1 或 KV 計數器）
-- 內容淨化：瀏覽器編譯後淨化一次，**伺服器寫入前再淨化一次**（不信任客戶端）
-- 媒體：拒收 SVG；回應附 `Content-Security-Policy: sandbox`
-- 完整 WAF / IP 封鎖 / PoW 驗證碼：見上方 Phase 2
-- Node / Docker：IP 取自 `x-real-ip` / `x-forwarded-for`，請放在會覆寫這些標頭的反向代理之後
+- **Block page builder** (admin **Pages → new block page**): 11 block types (hero, Markdown/MDX text, image, album, works, post list, links, CTA, 2–3 columns, spacer, embed). Embeds are allowlisted (YouTube nocookie, Vimeo, CodePen, Spotify, Figma). Drag-and-drop with mouse and keyboard, live preview with the same renderer as the public page, server-side validation, revisions with one-click restore, draft autosave. Public block pages are static / ISR; data for dynamic blocks is read only when the page regenerates.
+- **Email subscriptions via Resend** (optional): double opt-in, protected by PoW, honeypot, minimum fill time, per-IP rate limit and the ban / WAF guard; the response never reveals whether an address already exists. Subscribers can choose everything or specific categories and tags. The first public publish of a post queues one campaign; the scheduler sends through the Resend batch API within daily and monthly caps. Unsubscribe follows RFC 8058 (one-click `List-Unsubscribe-Post`). Admin **Subscribers**: counts, quota, filter and search, CSV export, send log with a stop button. **Without `RESEND_API_KEY` and `RESEND_FROM`, all mail features are off and the subscribe form is hidden.**
+- **Per-category and per-tag feeds**: `/feed/category/<slug>/{rss|atom|json}` and `/feed/tag/<slug>/{rss|atom|json}`, served as ISR and listed on `/subscribe`.
 
-## 指令
+## Analytics, diagnostics, backup and restore (Phase 4)
 
-| 指令 | 說明 |
+- **Analytics** (admin **Analytics**): no cookies and no stored IPs. Reader pages stay statically cached; after load the browser sends a `sendBeacon` to `/api/hit` (same-origin, bots filtered, in-memory rate limit per isolate), and each hit updates daily counters (path, referrer, country, device, browser) in a single D1 batch. Unique visitors are counted with a salted hash whose salt rotates daily and is deleted the next day. DNT / GPC are respected; signed-in users are not counted by default. Date range picker, SVG charts, top pages, referrers, countries, devices; per-post views in the editor; a weekly in-site report every Monday; configurable retention.
+- **Diagnostics** (admins only): version / commit / Worker version, runtime, database migrations, D1 / KV / media storage reachability, every scheduler run with per-job timings and results (kept 7 days), free-tier usage estimates, whether each secret is set (never its value), recent server errors (kept 14 days / 500 rows), cache purge buttons. Set `INKFRAME_COMMIT=$(git rev-parse --short HEAD)` at build time to show the commit.
+- **Backup and restore** (admins only):
+  - Download: the browser exports all content in chunks to a single NDJSON file (optionally including media stored in D1); sessions, passkeys, secrets and temporary data are excluded.
+  - Automatic: with `BACKUP_GITHUB_TOKEN` set, the scheduler packs content into NDJSON part files of ≤ 1 MiB on a daily (configurable) interval and pushes them to a private GitHub repo you choose in **Backup & restore** (repo, branch and folder are settings) via the Git Data API. Large sites upload over several runs and commit only when every part is uploaded; older versions stay in git history; after 3 failed retries an in-site notification is sent.
+  - Restore: upload a downloaded file or all the `.ndjson` files from the GitHub folder. A dry-run diff comes first (nothing is written); on confirmation a backup of the current data is downloaded automatically, then data is written in chunks (merge: skip existing ids; or "restore into an empty site"), recorded in the audit log, and the whole site is regenerated.
+
+## Security
+
+- Security headers: CSP, HSTS, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, COOP
+- Authentication: passkeys (WebAuthn) and GitHub OAuth only; no passwords. Sessions in the database, cookie holds only a random token (stored hashed)
+- CSRF: built-in Origin check on Server Actions; the only form POST route (sign-out) checks Origin too
+- RBAC enforced on the server for every Server Action and admin API
+- Rate limits: `/setup`, passkey sign-in, GitHub callback, comments, likes, PoW challenges, subscriptions (D1 or KV counters)
+- Content sanitization: sanitized once after browser compilation and **again on the server before writing** (the client is not trusted)
+- Media: SVG refused; uploads checked by magic bytes against their MIME type; responses carry `Content-Security-Policy: sandbox`
+- WAF / IP and CIDR bans / PoW captcha / honeypot: see Phase 2
+- Privacy: commenter emails stored only as SHA-256; IPs stored only as HMAC hashes; cookieless analytics; GPS stripped from photos by default
+- Node / Docker: the client IP comes from `x-real-ip` / `x-forwarded-for`, so run behind a reverse proxy that overwrites these headers
+
+## Commands
+
+| Command | Description |
 | --- | --- |
-| `pnpm typecheck` / `pnpm lint` | 型別檢查 / ESLint |
-| `pnpm build` | `next build`（Cloudflare 目標） |
+| `pnpm typecheck` / `pnpm lint` | Type check / ESLint |
+| `pnpm i18n:check` | Check for untranslated strings and locale key mismatches |
+| `pnpm build` | `next build` (Cloudflare target) |
 | `pnpm build:cf` | `opennextjs-cloudflare build` |
-| `pnpm preview:cf` | 本機 workerd 預覽（本機 D1/KV） |
-| `pnpm deploy:cf` | 建置並部署到 Workers |
-| `pnpm db:generate` | 修改 `schema.ts` 後產生 migration |
-| `pnpm db:migrate:local` | 套用到本機 D1 |
-| `pnpm seed --sql seed.sql` / `--sqlite <檔案>` | 範例內容 |
-| `python3 scripts/smoke.py <URL> <SETUP_TOKEN> <截圖目錄> [圖片] [mock URL] [相片]` | 煙霧測試（先啟動 `scripts/mock_outbound.py`） |
+| `pnpm preview:cf` | Local workerd preview (local D1/KV) |
+| `pnpm deploy:cf` | Build and deploy to Workers |
+| `pnpm db:generate` | Generate a migration after changing `schema.ts` |
+| `pnpm db:migrate:local` | Apply migrations to the local D1 |
+| `pnpm seed --sql seed.sql` / `--sqlite <file>` | Sample content |
+| `python3 scripts/smoke.py <URL> <SETUP_TOKEN> <screenshot dir> [image] [mock URL] [photo]` | Smoke test (start `scripts/mock_outbound.py` first) |
+| `python3 scripts/smoke_p4.py …` / `scripts/security_p4.py …` | Phase 4 and security tests |
 
 ## Roadmap
 
-- **Phase 1**：資料模型、後台（文章/頁面/分類標籤/媒體/使用者/設定/帳號）、MDX 編輯器、版本、儲存轉接、前台與 SEO、RBAC、安全基線
-- **Phase 2**：評論與審核、WAF / IP 封鎖 / PoW、站內通知、批次狀態、瀏覽器 OG 圖片
-- **Phase 3a**：稽核日誌、回收桶 + 一鍵還原版本、瀏覽器端全文搜尋、友鏈健康檢查、作品 + GitHub 同步、相簿
-- **Phase 3b**：拖放頁面建構器、分類 / 標籤 RSS 與 JSON Feed、Email 訂閱（Resend）
-- **Phase 4**：無 Cookie 統計與週報、系統診斷、備份（下載 + 自動推送私有 GitHub repo）與還原、RBAC 補齊與權限矩陣
-- **之後**：WebPush
+- **Phase 1** ✓: data model, admin (posts / pages / categories and tags / media / users / settings / account), MDX editor, revisions, storage adapters, public site and SEO, RBAC, security baseline
+- **Phase 2** ✓: comments and moderation, WAF / IP bans / PoW, in-site notifications, bulk status changes, browser-generated OG images
+- **Phase 3a** ✓: audit log, trash + one-click revision restore, in-browser full-text search, link health checks, works + GitHub sync, albums
+- **Phase 3b** ✓: drag-and-drop page builder, per-category / per-tag RSS and JSON Feed, email subscriptions (Resend)
+- **Phase 4** ✓: cookieless analytics and weekly report, diagnostics, backup (download + automatic push to a private GitHub repo) and restore, complete RBAC with a permission matrix
+- **Next**: WebPush
 
-## 授權 / License
+## License
 
-本專案以 [MIT License](LICENSE) 授權釋出。Copyright (c) 2026 transfermer.
-
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE). Copyright (c) 2026 transfermer.
