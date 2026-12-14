@@ -265,3 +265,9 @@ Homepage `https://<網域>`，Callback `https://<網域>/auth/github/callback`�
 - **Phase 3b**：拖放頁面建構器、分類 / 標籤 RSS 與 JSON Feed、Email 訂閱（Resend）
 - **Phase 4**：無 Cookie 統計與週報、系統診斷、備份（下載 + 自動推送私有 GitHub repo）與還原、RBAC 補齊與權限矩陣
 - **之後**：WebPush
+
+## 授權 / License
+
+本專案以 [MIT License](LICENSE) 授權釋出。Copyright (c) 2026 transfermer.
+
+Released under the [MIT License](LICENSE).
