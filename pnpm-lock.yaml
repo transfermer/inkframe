@@ -200,8 +200,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@mdxeditor/editor':
-        specifier: ^4.6.2
-        version: 4.6.2(@codemirror/language@6.13.1)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(typescript@5.9.3)(yjs@13.6.33)
+        specifier: 4.6.5
+        version: 4.6.5(@codemirror/language@6.13.1)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(typescript@5.9.3)(yjs@13.6.33)
       '@opennextjs/cloudflare':
         specifier: ^1.20.20
         version: 1.20.20(diff@9.0.0)(next@16.5.1(@babel/core@7.29.17(supports-color@10.2.2))(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(supports-color@10.2.2)(wrangler@4.173.1(@types/node@22.20.7))
@@ -2005,8 +2005,8 @@ packages:
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
 
-  '@mdxeditor/editor@4.6.2':
-    resolution: {integrity: sha512-P4O6l+w3y/qs8z7w9aYWytHS3VQEzlOlBEJaNYvmvsBFxsYiFGUpaFtCp+uJ+avBpDakdy1qA+uKptpGfRcAFA==}
+  '@mdxeditor/editor@4.6.5':
+    resolution: {integrity: sha512-e1R/efXidAwcJq2TKoaTZOROcFe9uzIBryQvVYyGjROtWiW1xiavgLV5up5tj8xJ3vsE71V3EmdTOkOONy9SMw==}
     engines: {node: '>=16'}
     peerDependencies:
       react: '>= 18 || >= 19'
@@ -7489,7 +7489,7 @@ snapshots:
 
   '@marijn/find-cluster-break@1.0.4': {}
 
-  '@mdxeditor/editor@4.6.2(@codemirror/language@6.13.1)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(typescript@5.9.3)(yjs@13.6.33)':
+  '@mdxeditor/editor@4.6.5(@codemirror/language@6.13.1)(@lezer/highlight@1.2.5)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(typescript@5.9.3)(yjs@13.6.33)':
     dependencies:
       '@codemirror/commands': 6.11.2
       '@codemirror/lang-markdown': 6.5.3
